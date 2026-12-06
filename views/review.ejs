@@ -3,11 +3,11 @@
   const s = rv.season;
   const names = (ws) => ws.map((w) => w.pseudo).join(', ');
   const val = (t) => t.key === 'ppm' ? fmt.num(t.value) : t.value;
-  const discord = ' Bilan — ' + s.name + (s.is_current ? ' (provisoire)' : '') + '\n\n'
-    + (rv.podium.length ? rv.podium.map((r, i) => ['', '', ''][i] + '' + r.pseudo + ' (' + r.points + ' pts)').join('\n') + '\n\n' : '')
-    + rv.trophies.filter((t) => t.winners.length).map((t) => t.icon + ' ' + t.label + ' : ' + names(t.winners) + ' (' + val(t) + ' ' + t.unit + ')').join('\n')
-    + '\n\n ' + rv.totals.played + ' matchs · ' + rv.totals.goals + ' buts (' + fmt.num(rv.totals.avg, 1) + '/match) · ' + rv.totals.players + ' joueurs'
-    + (rv.duos.length ? '\n Meilleur duo : ' + rv.duos[0].passer + ' → ' + rv.duos[0].scorer + ' (' + rv.duos[0].n + ' buts)' : '')
+  const discord = 'Bilan — ' + s.name + (s.is_current ? ' (provisoire)' : '') + '\n\n'
+    + (rv.podium.length ? rv.podium.map((r, i) => (i + 1) + '. ' + r.pseudo + ' (' + r.points + ' pts)').join('\n') + '\n\n' : '')
+    + rv.trophies.filter((t) => t.winners.length).map((t) => '- ' + t.label + ' : ' + names(t.winners) + ' (' + val(t) + ' ' + t.unit + ')').join('\n')
+    + '\n\n' + rv.totals.played + ' matchs · ' + rv.totals.goals + ' buts (' + fmt.num(rv.totals.avg, 1) + '/match) · ' + rv.totals.players + ' joueurs'
+    + (rv.duos.length ? '\nMeilleur duo : ' + rv.duos[0].passer + ' → ' + rv.duos[0].scorer + ' (' + rv.duos[0].n + ' buts)' : '')
     + '\n\n' + baseUrl + '/saisons/' + s.id + '/bilan';
 %>
 <div class="split" style="margin-bottom:12px">

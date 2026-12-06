@@ -1,5 +1,19 @@
 </main>
 <footer class="wrap"><span class="f-brand">Montreuil Lock</span><span>Football du samedi · La discussion continue sur Discord</span></footer>
-<script src="/app.js?v=6" defer></script>
+<% if (typeof unlocked !== 'undefined' && unlocked.length) { %>
+<div class="unlock" id="unlock" role="dialog" aria-modal="true" aria-label="Badge débloqué" hidden>
+  <% unlocked.forEach((b, i) => { %>
+  <div class="unlock-item" data-key="<%= b.key %>">
+    <p class="unlock-kicker">Badge débloqué<%= unlocked.length > 1 ? ' · ' + (i + 1) + '/' + unlocked.length : '' %></p>
+    <div class="unlock-badge"><%- badge.svg(b) %><div class="unlock-shine" aria-hidden="true"><%- badge.svg(b, { title: false }) %></div></div>
+    <h2 class="unlock-name" data-text="<%= b.label %>"><%= b.label %></h2>
+    <p class="unlock-meta"><%= badge.TIERS[b.tier].label %> · <%= badge.CATEGORIES[b.cat].label %></p>
+    <p class="unlock-desc"><%= b.desc %></p>
+    <button type="button" class="btn" data-unlock-next><%= i < unlocked.length - 1 ? 'Suivant' : 'Continuer' %></button>
+  </div>
+  <% }) %>
+</div>
+<% } %>
+<script src="/app.js?v=8" defer></script>
 </body>
 </html>

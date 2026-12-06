@@ -7,16 +7,16 @@
   const title = fmt.dateLong(m.date).replace(/^./, (x) => x.toUpperCase()) + ' · ' + fmt.timeFr(m.time);
   const placeTxt = place.name + (place.address ? ' (' + place.address + ')' : '');
   const nameOf = (r) => r.pseudo + (r.is_guest ? ' (invité)' : '');
-  const listText = ' Match du ' + fmt.dateLong(m.date) + ' · ' + fmt.timeFr(m.time) + '\n ' + placeTxt + (place.maps ? '\n' + place.maps : '') + '\n\n'
-    + ' Retenus (' + regs.retained.length + '/' + max + ')\n'
+  const listText = 'Match du ' + fmt.dateLong(m.date) + ' · ' + fmt.timeFr(m.time) + '\n' + placeTxt + (place.maps ? '\n' + place.maps : '') + '\n\n'
+    + 'Retenus (' + regs.retained.length + '/' + max + ')\n'
     + (regs.retained.map((r) => r.position + '. ' + nameOf(r)).join('\n') || '—')
-    + (regs.waitlist.length ? '\n\n Liste d’attente\n' + regs.waitlist.map((r) => r.waitPos + '. ' + nameOf(r)).join('\n') : '')
+    + (regs.waitlist.length ? '\n\nListe d’attente\n' + regs.waitlist.map((r) => r.waitPos + '. ' + nameOf(r)).join('\n') : '')
     + '\n\nInscriptions : ' + link;
-  const gkTxt = (k) => t.gk[k].length ? '\n Gardiens : ' + t.gk[k].map((r, i) => (i + 1) + '. ' + r.pseudo).join(', ') : '';
-  const teamsText = ' Compositions — ' + fmt.dateLong(m.date) + ' · ' + fmt.timeFr(m.time) + '\n ' + placeTxt + '\n\n'
-    + ' Équipe A (' + t.A.length + ')\n' + t.A.map((r) => '- ' + nameOf(r)).join('\n') + gkTxt('A')
-    + '\n\n Équipe B (' + t.B.length + ')\n' + t.B.map((r) => '- ' + nameOf(r)).join('\n') + gkTxt('B');
-  const voteText = ' Vote MVP du match du ' + fmt.dateLong(m.date) + ' (score A ' + m.score_a + ' – ' + m.score_b + ' B). Les joueurs du match peuvent voter ici : ' + voteLink;
+  const gkTxt = (k) => t.gk[k].length ? '\nGardiens : ' + t.gk[k].map((r, i) => (i + 1) + '. ' + nameOf(r)).join(', ') : '';
+  const teamsText = 'Compositions — ' + fmt.dateLong(m.date) + ' · ' + fmt.timeFr(m.time) + '\n' + placeTxt + '\n\n'
+    + 'Équipe A (' + t.A.length + ')\n' + t.A.map((r) => '- ' + nameOf(r)).join('\n') + gkTxt('A')
+    + '\n\nÉquipe B (' + t.B.length + ')\n' + t.B.map((r) => '- ' + nameOf(r)).join('\n') + gkTxt('B');
+  const voteText = 'Vote MVP du match du ' + fmt.dateLong(m.date) + ' (score A ' + m.score_a + ' – ' + m.score_b + ' B). Les joueurs du match peuvent voter ici : ' + voteLink;
   const memberOptions = (withSeasonFlag) => available.map((u) => `<option value="${u.id}">${fmt.esc(u.pseudo)} (${fmt.esc(u.name)})${withSeasonFlag && !u.in_season ? ' · hors saison' : ''}</option>`).join('');
 %>
 <p><a href="/orga">← Espace organisateur</a></p>
@@ -129,7 +129,7 @@
           <% if (!played) { %>
           <form method="post" action="/orga/matchs/<%= m.id %>/retirer" class="inline" data-confirm="Retirer <%= r.pseudo %> du match ?">
             <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="reg_id" value="<%= r.id %>">
-            <button class="btn ghost small" title="Retirer" aria-label="Retirer <%= r.pseudo %>">✕</button>
+            <button class="btn ghost small" title="Retirer" aria-label="Retirer <%= r.pseudo %>"><svg class="ico-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           </form>
           <% } %>
         </span>
@@ -147,7 +147,7 @@
     </div>
     <label class="check" style="font-weight:550;margin-bottom:10px"><input type="checkbox" name="priority" value="1" checked> Le placer dans les retenus (sinon : en fin de liste)</label>
     <button class="btn">Ajouter</button>
-    <p class="hint">Un invité n’a pas de compte : il ne vote pas et n’apparaît pas au classement.</p>
+    <p class="hint">Un invité n’a pas de compte. Il est signalé par l’étiquette <span class="guest-tag">invité</span>. Ses buts et passes se saisissent sur la feuille de match et s’affichent dans le résultat, mais ne comptent pas au classement. Il ne vote pas et ne peut pas être MVP.</p>
   </form>
   <% } %>
 </div>
@@ -171,7 +171,7 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="btn-row">
       <button class="btn ghost small" name="action" value="random" <%- t.all.length ? 'data-ask="Refaire un tirage au sort ? La composition actuelle sera remplacée."' : '' %>>Tirage au sort express</button>
-      <% if (t.all.length) { %><button class="btn ghost small" name="action" value="publish"><%= m.teams_published ? 'Publiées ✓' : 'Publier' %></button><% } %>
+      <% if (t.all.length) { %><button class="btn ghost small" name="action" value="publish"><%= m.teams_published ? 'Publiées' : 'Publier' %></button><% } %>
       <% if (m.teams_published && !played) { %><button class="btn ghost small" name="action" value="unpublish">Masquer</button><% } %>
     </div>
     <% t.all.forEach((r) => { %><input type="hidden" name="team_<%= r.id %>" value="<%= r.team %>"><% }) %>
@@ -237,18 +237,22 @@
       <h3 class="t<%= k %>" style="margin-top:16px">Équipe <%= k %> · présents</h3>
       <div class="presence" data-team="<%= k %>">
         <% t[k].forEach((r) => { %>
-          <label class="pres"><input type="checkbox" name="present_<%= r.id %>" value="1" <%= r.present ? 'checked' : '' %>> <span><%= r.pseudo %><%= r.is_guest ? ' (inv.)' : '' %></span></label>
+          <label class="pres"><input type="checkbox" name="present_<%= r.id %>" value="1" <%= r.present ? 'checked' : '' %>> <span><%= r.pseudo %></span><%- r.is_guest ? fmt.GUEST_TAG : '' %></label>
         <% }) %>
       </div>
-      <h3 class="t<%= k %>" style="margin-top:12px">Buts de l’équipe <%= k %></h3>
-      <div class="goal-rows" id="goals<%= k %>" data-team="<%= k %>">
-        <% events.filter((e) => e.team === k).forEach((e) => { %>
-          <%- include('goal-row', { k, players: t[k], scorer: e.own_goal ? 'csc' : (e.scorer_reg || ''), assist: e.assist_reg || '' }) %>
-        <% }) %>
-      </div>
-      <button type="button" class="btn ghost small" data-add-goal="<%= k %>">+ But équipe <%= k %></button>
-      <template id="tpl<%= k %>"><%- include('goal-row', { k, players: t[k], scorer: '', assist: '' }) %></template>
     <% }) %>
+
+    <h3 style="margin-top:20px">Buts</h3>
+    <p class="hint" style="margin-top:0">Un but par ligne. Un CSC est accordé à l’équipe adverse de son auteur et ne compte ni comme but, ni comme passe, ni en points.</p>
+    <div class="goal-rows" id="goalRows">
+      <% events.forEach((e) => { %>
+        <%- include('goal-row', { t, g: { own: e.own_goal, team: e.team, scorer: e.scorer_reg || '', assist: e.assist_reg || '', minute: e.minute } }) %>
+      <% }) %>
+    </div>
+    <% if (events.some((e) => e.own_goal && !e.scorer_reg)) { %><div class="alert warn" style="margin-top:8px">Un CSC enregistré avant la mise à jour n’a pas d’auteur : choisis-le avant d’enregistrer.</div><% } %>
+    <button type="button" class="btn ghost small" data-add-goal style="margin-top:8px">+ Ajouter un but</button>
+    <template id="goalTpl"><%- include('goal-row', { t, g: { own: 0, team: 'A', scorer: '', assist: '', minute: '' } }) %></template>
+    <script type="application/json" id="sheetPlayers"><%- fmt.jsonScript(t.all.map((r) => ({ id: r.id, name: r.pseudo + (r.is_guest ? ' (invité)' : ''), team: r.team }))) %></script>
 
     <button class="btn lime block" style="margin-top:16px"><%= played ? 'Mettre à jour la feuille' : 'Enregistrer la feuille de match' %></button>
     <p class="hint">Le score se calcule à partir des buts saisis. Les points de victoire sont attribués automatiquement. Seul un match à <%= core.TEAM_SIZE %> contre <%= core.TEAM_SIZE %> (joueurs présents) compte pour les stats. Un retenu décoché est compté absent non prévenu (priorité réduite).</p>

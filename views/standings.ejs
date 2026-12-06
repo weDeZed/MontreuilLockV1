@@ -9,7 +9,13 @@
     return '/classement' + (s ? '?' + s : '');
   };
   const cols = ['points', 'played', 'wins', 'goals', 'assists', 'mvp', 'dmvp', 'ppm'];
-  const podiumRows = sort === 'points' && dir === 'desc' ? rows.filter((r) => r.played > 0).slice(0, 3) : [];
+  const official = sort === 'points' && dir === 'desc';
+  const podiumRows = official ? rows.filter((r) => r.played > 0).slice(0, 3) : [];
+  // Classement officiel : top 3 (métal), rangs 4-5, puis le reste ; filet de séparation sous le dernier du top 5.
+  const tierOf = (r) => !official || !r.played ? 'rest' : r.rank <= 3 ? 'top' + r.rank : r.rank <= 5 ? 'top45' : 'rest';
+  let cutIdx = -1;
+  rows.forEach((r, i) => { if (tierOf(r) !== 'rest') cutIdx = i; });
+  const two = (n) => String(n).padStart(2, '0');
 %>
 <div class="split" style="margin-bottom:12px">
   <h1 style="margin:0">Classement</h1>
@@ -53,13 +59,13 @@
       <table>
         <thead><tr>
           <th class="rk">#</th><th class="l">Joueur</th>
-          <% cols.forEach((k) => { %><th class="<%= sort === k ? 'on' : '' %> <%= sort === k && dir === 'asc' ? 'asc' : '' %>" title="<%= SORTS[k].full %>"><a href="<%= q(k) %>"><%= SORTS[k].label %></a></th><% }) %>
+          <% cols.forEach((k) => { %><th class="<%= k === 'points' ? 'pts-h' : '' %> <%= sort === k ? 'on' : '' %> <%= sort === k && dir === 'asc' ? 'asc' : '' %>" title="<%= SORTS[k].full %>"><a href="<%= q(k) %>"><%= SORTS[k].label %></a></th><% }) %>
         </tr></thead>
         <tbody>
-          <% rows.forEach((r, i) => { const pos = sort === 'points' && dir === 'desc' ? r.rank : i + 1; const medal = sort === 'points' && dir === 'desc' && r.played > 0 && pos <= 3; %>
-          <tr class="<%= medal ? 'top' + pos : '' %> <%= r.active ? '' : 'inactive' %>">
-            <td class="rk"><% if (medal) { %><span class="medal m<%= pos %>"><%= pos %></span><% } else { %><%= pos %><% } %></td>
-            <td class="l player"><a href="/joueur/<%= encodeURIComponent(r.pseudo) %>"><%= r.pseudo %></a></td>
+          <% rows.forEach((r, i) => { const pos = official ? r.rank : i + 1; const tier = tierOf(r); %>
+          <tr class="rk-<%= tier %><%= i === cutIdx && i < rows.length - 1 ? ' cut' : '' %><%= r.active ? '' : ' inactive' %>">
+            <td class="rk"><span class="rk-n"><%= two(pos) %></span><% if (official && r.tied) { %><span class="rk-eq" title="Ex æquo">=</span><% } %></td>
+            <td class="l player"><a href="/joueur/<%= encodeURIComponent(r.pseudo) %>"><%= r.pseudo %></a><% if (tier === 'top1') { %><span class="leader">Leader</span><% } %></td>
             <td class="pts"><%= r.points %></td>
             <td><%= r.played %></td><td><%= r.wins %></td><td><%= r.goals %></td><td><%= r.assists %></td><td><%= r.mvp %></td><td><%= r.dmvp %></td>
             <td><%= fmt.num(r.ppm) %></td>
@@ -69,7 +75,7 @@
       </table>
     </div>
     <% } %>
-    <p class="hint" style="margin-top:10px">Seuls les matchs à 11 contre 11 comptent, et uniquement pour les joueurs présents. MJ matchs joués · V victoires · B buts · PD passes décisives · Pts/M points par match. Barème : victoire 1, but 2, passe 1, MVP 3, MVP défensif 3. Touche un en-tête pour trier.</p>
+    <p class="hint" style="margin-top:10px">Seuls les matchs à 11 contre 11 comptent, et uniquement pour les joueurs présents. MJ matchs joués · V victoires · B buts · PD passes décisives · Pts/M points par match. Barème : victoire 1, but 2, passe 1, MVP 3, MVP défensif 3. À points égaux : points par match, puis buts, puis victoires ; sinon même rang (« = »). Touche un en-tête pour trier.</p>
   </div>
 <% } %>
 <%- include('partials/foot') %>

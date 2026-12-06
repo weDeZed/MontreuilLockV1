@@ -5,6 +5,7 @@ const path = require('path');
 const express = require('express');
 const { loadUser, checkCsrf } = require('./lib/auth');
 const fmt = require('./lib/format');
+const badge = require('./lib/badge');
 const core = require('./lib/core');
 
 const app = express();
@@ -18,6 +19,7 @@ app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 app.use((req, res, next) => {
   res.locals.fmt = fmt;
   res.locals.core = core;
+  res.locals.badge = badge;
   res.locals.path = req.path;
   res.locals.baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
   res.locals.flash = req.query.ok || null;
@@ -29,6 +31,11 @@ app.use((req, res, next) => {
 // Après les variables de page : la page « Session expirée » en a besoin.
 app.use(loadUser);
 app.use(checkCsrf);
+// Badges fraîchement débloqués : présentés une fois dans la modale de déblocage (pied de page).
+app.use((req, res, next) => {
+  res.locals.unlocked = req.user && req.method === 'GET' ? core.unseenBadges(req.user.id) : [];
+  next();
+});
 
 app.use(require('./routes/auth'));
 app.use(require('./routes/public'));

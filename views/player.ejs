@@ -42,6 +42,7 @@
     <div class="stat"><b><%= streak.best %></b><span>Meilleure série</span></div>
     <div class="stat"><b><%= career.cleansheets %></b><span>Sans encaisser</span></div>
   </div>
+  <% if (career.own_goals) { %><p class="hint" style="margin:8px 0 0">Contre son camp : <%= career.own_goals %> (pour info, sans effet sur les stats ni le classement).</p><% } %>
   <% if (perSeason.length > 1) { %>
     <div class="table-wrap" style="margin-top:12px">
       <table>
@@ -54,14 +55,14 @@
 
 <div class="card anchor" id="badges">
   <div class="card-head"><h2>Badges</h2><span class="badge"><%= earned.length %>/<%= badges.length %></span></div>
-  <div class="badge-grid">
-    <% earned.slice().sort((a, b) => b.earned_at - a.earned_at).forEach((b) => { %><div class="bdg on" title="<%= b.desc %>"><span class="ic"><%= b.mark %></span><span><%= b.label %><% if (b.earned_at) { %><small><%= fmt.dateShort(new Date(b.earned_at).toISOString().slice(0, 10)) %></small><% } %></span></div><% }) %>
+  <div class="badge-grid2">
+    <% earned.slice().sort((a, b) => b.earned_at - a.earned_at).forEach((b) => { %><%- include('partials/badge', { b, date: true }) %><% }) %>
     <% if (!earned.length) { %><p class="empty">Aucun badge pour l’instant.</p><% } %>
   </div>
   <% if (locked.length) { %>
     <details style="margin-top:10px"><summary><small>À débloquer (<%= locked.length %>)</small></summary>
-      <div class="badge-grid" style="margin-top:8px">
-        <% locked.forEach((b) => { %><div class="bdg" title="<%= b.desc %>"><span class="ic"><%= b.mark %></span><span><%= b.label %><% if (b.prog) { %> <small><%= Math.min(b.prog[0], b.prog[1]) %>/<%= b.prog[1] %></small><% } %></span></div><% }) %>
+      <div class="badge-grid2" style="margin-top:8px">
+        <% locked.forEach((b) => { %><%- include('partials/badge', { b }) %><% }) %>
       </div>
     </details>
   <% } %>

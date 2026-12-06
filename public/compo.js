@@ -37,19 +37,19 @@
 
   // ---------- Rendu ----------
   function chip(p) {
-    var c = el('div', 'chip' + (p.team ? ' t' + p.team : '') + (p.wait ? ' wait' : '') + (selected === p.id ? ' sel' : ''));
+    var c = el('div', 'chip' + (p.guest ? ' guest' : '') + (p.team ? ' t' + p.team : '') + (p.wait ? ' wait' : '') + (selected === p.id ? ' sel' : ''));
     c.setAttribute('data-id', p.id);
-    c.appendChild(el('span', 'chip-name', p.name + (p.guest ? ' (inv.)' : '')));
+    c.appendChild(el('span', 'chip-name', p.name));
     c.appendChild(posTags(p));
     return c;
   }
 
   function tokenFor(p, team, type) {
-    var tok = el('div', 'token t' + team + (selected === p.id ? ' sel' : '') + (type && p.pos.indexOf(type) >= 0 ? ' fit' : ''));
+    var tok = el('div', 'token t' + team + (p.guest ? ' guest' : '') + (selected === p.id ? ' sel' : '') + (type && p.pos.indexOf(type) >= 0 ? ' fit' : ''));
     tok.setAttribute('data-id', p.id);
     tok.appendChild(el('span', 'token-dot', initials(p.name)));
     tok.appendChild(el('span', 'token-name', p.name));
-    tok.title = p.name + (p.pos ? ' — postes : ' + p.pos.split('').map(function (k) { return POS[k]; }).join(', ') : '');
+    tok.title = p.name + (p.guest ? ' (invité)' : '') + (p.pos ? ' — postes : ' + p.pos.split('').map(function (k) { return POS[k]; }).join(', ') : '');
     return tok;
   }
 
@@ -102,7 +102,7 @@
     pool.innerHTML = '';
     var free = players.filter(function (p) { return !p.team; });
     free.forEach(function (p) { pool.appendChild(chip(p)); });
-    if (!free.length) pool.appendChild(el('span', 'pool-empty', 'Tout le monde est placé ✓'));
+    if (!free.length) pool.appendChild(el('span', 'pool-empty', 'Tout le monde est placé.'));
     document.getElementById('poolCount').textContent = free.length;
     var sel = selected !== null ? byId(selected) : null;
     document.getElementById('poolTip').textContent = sel

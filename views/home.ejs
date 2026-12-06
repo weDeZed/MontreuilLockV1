@@ -81,7 +81,7 @@
 
   <% votes.forEach((v) => { %>
     <div class="card split ring">
-      <div><strong>Vote MVP en cours</strong><br><small>Match du <%= fmt.dateShort(v.date) %><%= v.canVote ? (v.voted >= 2 ? ' · tu as voté ✓' : ' · à toi de voter !') : '' %></small></div>
+      <div><strong>Vote MVP en cours</strong><br><small>Match du <%= fmt.dateShort(v.date) %><%= v.canVote ? (v.voted >= 2 ? ' · tu as voté' : ' · à toi de voter !') : '' %></small></div>
       <a class="btn <%= v.canVote && v.voted < 2 ? 'lime' : 'ghost' %>" href="/v/<%= v.vote_slug %>"><%= v.canVote && v.voted < 2 ? 'Voter' : 'Voir' %></a>
     </div>
   <% }) %>
@@ -99,11 +99,13 @@
       <% if (!top.length || !top.some((r) => r.played)) { %>
         <p class="empty">Le classement démarre au premier match.</p>
       <% } else { %>
-        <ol class="plist">
-          <% top.forEach((r) => { %>
-            <li><% if (r.rank <= 3) { %><span class="medal m<%= r.rank %>"><%= r.rank %></span><% } else { %><span class="n"><%= r.rank %></span><% } %>
-              <a href="/joueur/<%= encodeURIComponent(r.pseudo) %>"><%= r.pseudo %></a>
-              <span class="r"><strong><%= r.points %></strong> <small>pts</small></span></li>
+        <ol class="top5">
+          <% top.forEach((r) => { const tier = !r.played ? 'rest' : r.rank <= 3 ? 'top' + r.rank : 'top45'; %>
+            <li class="rk-<%= tier %>">
+              <span class="t5-rk"><span class="rk-n"><%= String(r.rank).padStart(2, '0') %></span><% if (r.tied) { %><span class="rk-eq" title="Ex æquo">=</span><% } %></span>
+              <span class="t5-who"><a href="/joueur/<%= encodeURIComponent(r.pseudo) %>"><%= r.pseudo %></a><% if (tier === 'top1') { %><span class="leader">Leader</span><% } %></span>
+              <span class="t5-pts"><strong><%= r.points %></strong> <small>pts</small></span>
+            </li>
           <% }) %>
         </ol>
       <% } %>

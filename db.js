@@ -188,12 +188,22 @@ db.exec(`CREATE TABLE IF NOT EXISTS user_badges (
   PRIMARY KEY (user_id, key)
 )`);
 addColumn('users', 'featured_badges', "TEXT NOT NULL DEFAULT ''");
+// Badge déjà présenté au joueur (modale de déblocage). Les badges existants sont considérés comme vus.
+addColumn('user_badges', 'seen', 'INTEGER NOT NULL DEFAULT 1');
 // Fin de match déclarée par un organisateur (ouvre la feuille de match et le vote MVP).
 addColumn('matches', 'ended_at', 'INTEGER');
 db.exec('UPDATE matches SET ended_at = created_at WHERE ended_at IS NULL AND score_a IS NOT NULL AND score_b IS NOT NULL');
 addColumn('registrations', 'pos_y', 'REAL');
 addColumn('matches', 'formation_a', "TEXT NOT NULL DEFAULT '4-4-2'");
 addColumn('matches', 'formation_b', "TEXT NOT NULL DEFAULT '4-4-2'");
+// Buts : une ligne par but. team = équipe créditée au score (CSC compris), scorer_reg = auteur (obligatoire,
+// y compris pour un CSC ; inscription plutôt qu'utilisateur pour couvrir les invités), assist_reg = passeur
+// (toujours vide pour un CSC), own_goal = contre son camp, minute facultative.
+addColumn('goals', 'minute', 'INTEGER');
+// Les CSC enregistrés avant cette version n'ont pas d'auteur : il reste vide, à renseigner par un organisateur.
+db.exec('UPDATE goals SET assist_reg = NULL WHERE own_goal = 1 AND assist_reg IS NOT NULL');
+// Compteur informatif de CSC par joueur et par match (n'entre dans aucun calcul).
+addColumn('registrations', 'own_goals', 'INTEGER NOT NULL DEFAULT 0');
 
 // Les matchs joués avant la v2 comptent (pas de notion de présence à l'époque).
 db.exec('UPDATE matches SET counted = 1 WHERE counted IS NULL AND score_a IS NOT NULL AND score_b IS NOT NULL');

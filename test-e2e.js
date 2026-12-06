@@ -4,6 +4,11 @@ const BASE = process.env.BASE || 'http://localhost:3999';
 let failures = 0;
 const ok = (c, msg) => { if (!c) { failures++; console.log('ÉCHEC:', msg); } else console.log('ok  -', msg); };
 const dec = (s) => decodeURIComponent(s || '');
+// Dates relatives à aujourd'hui (AAAA-MM-JJ, heure locale) : le test ne se périme pas avec le temps.
+const inDays = (n) => {
+  const d = new Date(); d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 class Client {
   constructor(name) { this.jar = {}; this.name = name; }
@@ -36,7 +41,7 @@ function sheetPlayers(html) {
   const out = {};
   for (const k of ['A', 'B']) {
     const block = new RegExp(`class="presence" data-team="${k}">([\\s\\S]*?)</div>`).exec(html)[1];
-    out[k] = [...block.matchAll(/name="present_(\d+)"[^>]*>\s*<span>([^<]+)<\/span>/g)].map((x) => ({ id: x[1], name: x[2].trim() }));
+    out[k] = [...block.matchAll(/name="present_(\d+)"[^>]*>\s*<span>([^<]+)<\/span>(<span class="guest-tag")?/g)].map((x) => ({ id: x[1], name: x[2].trim(), guest: !!x[3] }));
   }
   return out;
 }
@@ -48,7 +53,7 @@ function sheetPlayers(html) {
   await orga.get('/compte'); // nouveau jeton CSRF lié à la session
   r = await orga.get('/orga');
   ok(r.text.includes('Aucune saison en cours'), 'premier compte = organisateur');
-  await orga.post('/orga/saisons', { name: 'Saison 1', start_date: '2026-09-01', end_date: '2027-06-30' });
+  await orga.post('/orga/saisons', { name: 'Saison 1', start_date: inDays(-90), end_date: inDays(200) });
   r = await orga.get('/orga/matchs/nouveau');
   ok(r.loc && r.loc.includes('/orga/stades'), 'sans stade : redirigé vers la gestion des stades');
   r = await orga.post('/orga/stades', { name: 'Stade Robert Barran', address: '64 rue de Saint-Antoine, 93100 Montreuil', notes: 'Crampons moulés uniquement' });
@@ -56,7 +61,7 @@ function sheetPlayers(html) {
   r = await orga.get('/orga/matchs/nouveau');
   const stadiumId = /<option value="(\d+)" selected?[^>]*>Stade Robert Barran/.exec(r.text) || /<option value="(\d+)"[^>]*>Stade Robert Barran/.exec(r.text);
   ok(!!stadiumId, 'stade proposé à la création du match');
-  r = await orga.post('/orga/matchs', { date: '2026-12-05', time: '10:00', stadium_id: stadiumId[1], message: 'Venez 15 min avant' });
+  r = await orga.post('/orga/matchs', { date: inDays(7), time: '10:00', stadium_id: stadiumId[1], message: 'Venez 15 min avant' });
   const matchId = /\/orga\/matchs\/(\d+)/.exec(r.loc)[1];
   r = await orga.get('/orga/matchs/' + matchId);
   const slug = /\/m\/([A-Za-z0-9_-]+)"/.exec(r.text)[1];
@@ -135,7 +140,7 @@ function sheetPlayers(html) {
   r = await orga.post(`/orga/matchs/${matchId}/ajouter`, { guest_name: 'Karim', priority: '1' });
   ok(r.loc.includes('ok='), 'invité ajouté aux retenus');
   r = await anon.get('/m/' + slug);
-  ok(r.text.includes('Karim <small>(invité)</small>'), 'invité affiché sur la page du match');
+  ok(/Karim <span class="guest-tag"[^>]*>invité<\/span>/.test(r.text), 'invité affiché avec l’étiquette « invité » sur la page du match');
   const waitingIdx = (await Promise.all(players.map(pos))).findIndex((p) => p && !p.retained);
   ok(waitingIdx >= 0, 'l’invité prioritaire repousse un joueur en liste d’attente');
 
@@ -245,18 +250,37 @@ function sheetPlayers(html) {
   r = await orga.get('/orga/matchs/' + matchId);
   sp = sheetPlayers(r.text);
   ok(sp.A.length === 12, 'équipe A : 11 + 1 remplaçant sur la feuille');
-  const A = sp.A.filter((p) => p.id !== absent.id && !p.name.includes('inv.'));
+  const A = sp.A.filter((p) => p.id !== absent.id && !p.guest);
   const scorer = A[0], passer = A[1];
+  const guestTeam = sp.A.some((p) => p.guest) ? 'A' : 'B';
+  const guest = sp[guestTeam].find((p) => p.guest);
+  ok(guest && guest.name === 'Karim', 'l’invité est repéré sur la feuille de match');
+  // Un CSC est accordé à l'équipe adverse de son auteur : ici un joueur de A marque contre son camp, but pour B.
+  const ownGoalAuthor = A[2];
+  r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], { g_mode: ['csc'], g_team: ['A'], g_scorer: [ownGoalAuthor.id], g_assist: [''], g_minute: [''] }));
+  ok(r.loc.includes('err=') && dec(r.loc).includes('équipe B'), 'CSC refusé si son auteur est dans l’équipe créditée');
+  r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], { g_mode: ['but'], g_team: ['A'], g_scorer: [''], g_assist: [''], g_minute: [''] }));
+  ok(r.loc.includes('err=') && dec(r.loc).includes('buteur'), 'but refusé sans buteur');
   const goals = {
-    g_team: ['A', 'A', 'A', 'B'],
-    g_scorer: [scorer.id, scorer.id, passer.id, 'csc'],
-    g_assist: [passer.id, passer.id, '', ''],
+    g_mode: ['but', 'but', 'but', 'csc', 'but'],
+    g_team: ['A', 'A', 'A', 'B', guestTeam],
+    g_scorer: [scorer.id, scorer.id, passer.id, ownGoalAuthor.id, guest.id],
+    g_assist: [passer.id, passer.id, '', scorer.id, ''], // passe sur le CSC : ignorée
+    g_minute: ['12', '30', '', '55', ''],
   };
+  const expScore = guestTeam === 'A' ? 'A 4 – 1 B' : 'A 3 – 2 B';
   r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], goals));
-  ok(dec(r.loc).includes('A 3 – 1 B') && !dec(r.loc).includes('ne compte pas'), 'feuille : score 3–1 calculé depuis les buts, match comptabilisé');
+  ok(dec(r.loc).includes(expScore) && !dec(r.loc).includes('ne compte pas'), `feuille : score ${expScore} calculé depuis les buts (CSC et but de l’invité compris), match comptabilisé`);
   ok(dec(r.loc).includes('1 absent non prévenu'), 'absence non prévenue enregistrée');
   r = await anon.get('/m/' + slug);
-  ok(r.text.includes('CSC') && r.text.includes('Absents'), 'page du match : CSC et absents affichés');
+  ok(r.text.includes('Absents'), 'page du match : absents affichés');
+  ok((r.text.match(/<div class="gl[ "]/g) || []).length === 5, 'résultat : une ligne par but (pas de regroupement ×2)');
+  ok(new RegExp(`<div class="gl og">[^]*?>${ownGoalAuthor.name}</a> <span class="og-pill">CSC</span></div>[^]*?Joueur de l’équipe A`).test(r.text), 'résultat : CSC avec son auteur, la pilule et son équipe');
+  ok(r.text.includes(`<span class="gl-min">12'</span>`), 'résultat : minute affichée');
+  ok(/<div class="gl-name"><span class="guest">Karim <span class="guest-tag"/.test(r.text), 'le but de l’invité s’affiche dans le résultat, avec l’étiquette');
+  ok(r.text.includes('ne comptent pas au classement'), 'mention : stats des invités hors classement');
+  r = await anon.get('/joueur/' + ownGoalAuthor.name);
+  ok(r.text.includes('Contre son camp : 1'), 'fiche joueur : compteur CSC informatif');
 
   // Vote MVP
   r = await orga.get('/orga/matchs/' + matchId);
@@ -281,14 +305,21 @@ function sheetPlayers(html) {
 
   // Classement : buteur = 1 victoire + 2 buts ×2 + MVP + MVP déf = 11 ; passeur = 1 + 2 + 2 = 5
   r = await anon.get('/classement');
-  const row = (name) => { const m = new RegExp(`>${name}</a></td>\\s*<td class="pts">(\\d+)</td>\\s*<td>(\\d+)</td>`).exec(r.text); return m ? { pts: +m[1], played: +m[2] } : null; };
+  const row = (name) => { const m = new RegExp(`>${name}</a>(?:<span class="leader">Leader</span>)?</td>\\s*<td class="pts">(\\d+)</td>\\s*<td>(\\d+)</td>`).exec(r.text); return m ? { pts: +m[1], played: +m[2] } : null; };
   ok(row(scorer.name) && row(scorer.name).pts === 11, `buteur à 11 points (${JSON.stringify(row(scorer.name))})`);
   ok(row(passer.name) && row(passer.name).pts === 5, `passeur à 5 points (${JSON.stringify(row(passer.name))})`);
   ok(row(absent.name) && row(absent.name).played === 0, 'l’absent n’a pas de match joué');
+  ok(!r.text.includes('Karim'), 'l’invité n’apparaît pas au classement');
+  ok(new RegExp(`<tr class="rk-top1[^"]*">\\s*<td class="rk"><span class="rk-n">01</span></td>\\s*<td class="l player"><a[^>]*>${scorer.name}</a><span class="leader">Leader</span>`).test(r.text), 'classement : 1er seul en « 01 » avec le label Leader');
+  ok(/<span class="rk-n">\d{2}<\/span><span class="rk-eq"[^>]*>=<\/span>/.test(r.text), 'classement : égalité parfaite affichée « NN= »');
+  ok((r.text.match(/<tr class="[^"]*\bcut\b/g) || []).length === 1, 'classement : un seul filet de séparation sous le top 5');
+  r = await anon.get('/');
+  ok(new RegExp(`<li class="rk-top1">\\s*<span class="t5-rk"><span class="rk-n">01</span></span>\\s*<span class="t5-who"><a[^>]*>${scorer.name}</a><span class="leader">Leader</span>`).test(r.text), 'accueil : top 5 avec le 1er en « 01 » et le label Leader');
+  ok(!r.text.includes('class="medal'), 'accueil : plus de petits cercles dans le top 5');
 
   // Pénalités : match 2, l'absent et le désisté tardif s'inscrivent en premier
   await orga.get('/orga');
-  r = await orga.post('/orga/matchs', { date: '2026-12-12', time: '10:00', stadium_id: stadiumId[1] });
+  r = await orga.post('/orga/matchs', { date: inDays(14), time: '10:00', stadium_id: stadiumId[1] });
   const m2 = /\/orga\/matchs\/(\d+)/.exec(r.loc)[1];
   r = await orga.get('/orga/matchs/' + m2);
   const slug2 = /\/m\/([A-Za-z0-9_-]+)"/.exec(r.text)[1];
@@ -327,11 +358,18 @@ function sheetPlayers(html) {
   const passerClient = [...players, ...others].find((c) => c.name === passer.name);
   r = await passerClient.get('/compte');
   ok(r.text.includes('Mes badges') && r.text.includes('Nouveau'), 'Mon compte : badges débloqués avec « Nouveau »');
+  const unlockKeys = [...((/<div class="unlock"[\s\S]*?<script/.exec(r.text) || [''])[0]).matchAll(/class="unlock-item" data-key="([a-z0-9]+)"/g)].map((x) => x[1]);
+  ok(unlockKeys.includes('both') && unlockKeys.includes('g1'), `modale de déblocage avec les nouveaux badges (${unlockKeys.join(', ')})`);
+  r = await passerClient.post('/compte/badges/vus', { keys: unlockKeys });
+  ok(r.status === 204, 'badges marqués comme vus');
+  r = await passerClient.get('/compte');
+  ok(!r.text.includes('class="unlock"'), 'la modale ne revient pas une fois les badges vus');
   r = await passerClient.post('/compte/badges', { featured: ['both', 'g1', 'hat'] });
   ok(r.loc.includes('ok='), 'choix des badges mis en avant');
   r = await anon.get('/joueur/' + passer.name);
   const hb = /<span class="hbadges">([\s\S]*?)<\/span>\s*<\/h1>/.exec(r.text);
-  ok(hb && hb[1].includes('>B+P<') && hb[1].includes('>B1<') && !hb[1].includes('>×3<'), 'badges choisis affichés à côté du pseudo (hors badges non débloqués)');
+  ok(hb && hb[1].includes('data-key="both"') && hb[1].includes('data-key="g1"') && !hb[1].includes('data-key="hat"'), 'badges choisis affichés à côté du pseudo (hors badges non débloqués)');
+  ok(hb && hb[1].includes('<svg class="bdg-svg"'), 'badges dessinés en SVG');
   r = await anon.get('/m/' + slug);
   ok(!r.text.includes('hbadges'), 'pas de badges dans les listes du match');
 
@@ -349,7 +387,7 @@ function sheetPlayers(html) {
   ok(r.text.includes('Trophées') && r.text.includes('Champion de saison'), 'trophées et badge champion sur la fiche joueur');
 
   // Nouvelle saison avec réinscription d'office, puis retrait d'un joueur
-  r = await orga.post('/orga/saisons', { name: 'Saison 2', start_date: '2027-07-01', end_date: '2028-06-30', carry_over: '1' });
+  r = await orga.post('/orga/saisons', { name: 'Saison 2', start_date: inDays(201), end_date: inDays(566), carry_over: '1' });
   ok(dec(r.loc).includes('26 joueurs de la saison précédente réinscrits'), 'nouvelle saison : joueurs précédents réinscrits d’office');
   r = await orga.get('/orga/membres');
   const someId = new RegExp(`/orga/membres/(\\d+)/saison"[^>]*data-confirm="Retirer ${players[2].name} de la saison`).exec(r.text);

@@ -431,19 +431,35 @@ router.post('/matchs/:id/feuille', loadMatch, (req, res) => {
   for (const r of t.all) presence[r.id] = req.body[`present_${r.id}`] === '1';
   const byId = Object.fromEntries(t.all.map((r) => [r.id, r]));
 
-  // Buts saisis un par un : équipe, buteur (ou CSC / inconnu), passeur facultatif.
-  const gTeam = list(req.body.g_team), gScorer = list(req.body.g_scorer), gAssist = list(req.body.g_assist);
+  // Buts saisis un par un. Mode « but » : équipe créditée = équipe du buteur, passeur facultatif (même équipe).
+  // Mode « csc » : l'auteur est de l'équipe adverse de l'équipe créditée, jamais de passeur.
+  const gMode = list(req.body.g_mode), gTeam = list(req.body.g_team), gScorer = list(req.body.g_scorer);
+  const gAssist = list(req.body.g_assist), gMinute = list(req.body.g_minute);
   const goals = [];
+  const other = (k) => (k === 'A' ? 'B' : 'A');
   for (let i = 0; i < gTeam.length; i++) {
+    const n = `But n° ${i + 1}`;
+    const own = gMode[i] === 'csc' ? 1 : 0;
     const team = gTeam[i];
-    if (team !== 'A' && team !== 'B') continue;
-    const sv = gScorer[i];
-    const ok = (id) => byId[id] && byId[id].team === team && presence[id];
-    if (sv === 'csc') { goals.push({ team, scorer: null, assist: null, own: 1 }); continue; }
-    const scorer = ok(parseInt(sv, 10)) ? parseInt(sv, 10) : null;
-    const aid = parseInt(gAssist[i], 10);
-    const assist = ok(aid) && aid !== scorer ? aid : null;
-    goals.push({ team, scorer, assist, own: 0 });
+    if (team !== 'A' && team !== 'B') return backTo(res, req.back + '#feuille', `${n} : choisis l’équipe.`, true);
+    const scorer = byId[parseInt(gScorer[i], 10)];
+    if (!scorer) return backTo(res, req.back + '#feuille', `${n} : choisis ${own ? 'l’auteur du CSC' : 'le buteur'}.`, true);
+    if (own && scorer.team !== other(team)) return backTo(res, req.back + '#feuille', `${n} : l’auteur d’un CSC doit être de l’équipe ${other(team)} (le but est accordé à l’équipe ${team}).`, true);
+    if (!own && scorer.team !== team) return backTo(res, req.back + '#feuille', `${n} : ${scorer.pseudo} n’est pas dans l’équipe ${team}.`, true);
+    if (!presence[scorer.id]) return backTo(res, req.back + '#feuille', `${n} : ${scorer.pseudo} est décoché « présent ».`, true);
+    let assist = null;
+    if (!own && gAssist[i]) {
+      const a = byId[parseInt(gAssist[i], 10)];
+      if (!a || a.team !== team || a.id === scorer.id) return backTo(res, req.back + '#feuille', `${n} : passeur invalide (même équipe que le buteur, et pas le buteur lui-même).`, true);
+      if (!presence[a.id]) return backTo(res, req.back + '#feuille', `${n} : ${a.pseudo} est décoché « présent ».`, true);
+      assist = a.id;
+    }
+    let minute = null;
+    if (String(gMinute[i] || '').trim()) {
+      minute = parseInt(gMinute[i], 10);
+      if (!Number.isInteger(minute) || minute < 1 || minute > 150) return backTo(res, req.back + '#feuille', `${n} : minute invalide (entre 1 et 150).`, true);
+    }
+    goals.push({ team, scorer: scorer.id, assist, own, minute });
   }
   const sa = goals.filter((g) => g.team === 'A').length;
   const sb = goals.filter((g) => g.team === 'B').length;
@@ -455,11 +471,13 @@ router.post('/matchs/:id/feuille', loadMatch, (req, res) => {
   tx(() => {
     run('UPDATE matches SET score_a = ?, score_b = ?, counted = ?, reg_closed = 1, teams_published = 1 WHERE id = ?', sa, sb, counted, m.id);
     run('DELETE FROM goals WHERE match_id = ?', m.id);
-    for (const g of goals) run('INSERT INTO goals(match_id, team, scorer_reg, assist_reg, own_goal) VALUES(?,?,?,?,?)', m.id, g.team, g.scorer, g.assist, g.own);
+    for (const g of goals) run('INSERT INTO goals(match_id, team, scorer_reg, assist_reg, own_goal, minute) VALUES(?,?,?,?,?,?)', m.id, g.team, g.scorer, g.assist, g.own, g.minute);
     for (const r of t.all) {
-      const goalsN = goals.filter((g) => g.scorer === r.id).length;
-      const assistsN = goals.filter((g) => g.assist === r.id).length;
-      run('UPDATE registrations SET present = ?, goals = ?, assists = ? WHERE id = ?', presence[r.id] ? 1 : 0, goalsN, assistsN, r.id);
+      // Stats : seuls les vrais buts comptent. Un CSC ne donne ni but, ni passe, ni point (compteur informatif à part).
+      const goalsN = goals.filter((g) => !g.own && g.scorer === r.id).length;
+      const assistsN = goals.filter((g) => !g.own && g.assist === r.id).length;
+      const ownN = goals.filter((g) => g.own && g.scorer === r.id).length;
+      run('UPDATE registrations SET present = ?, goals = ?, assists = ?, own_goals = ? WHERE id = ?', presence[r.id] ? 1 : 0, goalsN, assistsN, ownN, r.id);
       if (!r.user_id) continue;
       if (!presence[r.id]) core.addIncident(m.id, r.user_id, 'absence', req.user.id);
       else core.removeIncident(m.id, r.user_id, 'absence', req.user.id);

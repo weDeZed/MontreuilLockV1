@@ -1,13 +1,43 @@
-<div class="goal-row">
-  <input type="hidden" name="g_team" value="<%= k %>">
-  <select name="g_scorer" aria-label="Buteur">
-    <option value="" <%= scorer === '' ? 'selected' : '' %>>Buteur inconnu</option>
-    <% players.forEach((r) => { %><option value="<%= r.id %>" <%= String(scorer) === String(r.id) ? 'selected' : '' %>><%= r.pseudo %></option><% }) %>
-    <option value="csc" <%= scorer === 'csc' ? 'selected' : '' %>>CSC (but contre son camp adverse)</option>
-  </select>
-  <select name="g_assist" aria-label="Passeur">
-    <option value="">Sans passe</option>
-    <% players.forEach((r) => { %><option value="<%= r.id %>" <%= String(assist) === String(r.id) ? 'selected' : '' %>><%= r.pseudo %></option><% }) %>
-  </select>
-  <button type="button" class="btn ghost small" data-remove-goal aria-label="Supprimer ce but">✕</button>
+<%#
+  Une ligne de saisie de but. Attend : t (core.teams), g = { own, team, scorer, assist, minute }.
+  Le script de la feuille (public/app.js) reconstruit les listes quand on change de mode ou d'équipe ;
+  le rendu serveur donne déjà les bonnes listes pour l'état enregistré.
+%>
+<% const other = (k) => (k === 'A' ? 'B' : 'A');
+   const team = g.team || 'A';
+   const scorerTeam = g.own ? other(team) : team;
+   const label = (r) => r.pseudo + (r.is_guest ? ' (invité)' : ''); %>
+<div class="goal-row<%= g.own ? ' is-csc' : '' %>" data-goal>
+  <input type="hidden" name="g_mode" value="<%= g.own ? 'csc' : 'but' %>">
+  <input type="hidden" name="g_team" value="<%= team %>">
+  <div class="gr-top">
+    <div class="gpills" role="group" aria-label="Type de but">
+      <button type="button" class="gpill" data-mode="but" aria-pressed="<%= g.own ? 'false' : 'true' %>">But</button>
+      <button type="button" class="gpill csc" data-mode="csc" aria-pressed="<%= g.own ? 'true' : 'false' %>">Contre son camp</button>
+    </div>
+    <button type="button" class="btn ghost small" data-remove-goal aria-label="Supprimer ce but"><svg class="ico-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+  </div>
+  <div class="gr-fields">
+    <div class="gr-field">
+      <span class="gr-lbl" data-team-label><%= g.own ? 'But accordé à' : 'Équipe' %></span>
+      <div class="gpills" role="group" aria-label="Équipe">
+        <% ['A', 'B'].forEach((k) => { %><button type="button" class="gpill t<%= k %>" data-team="<%= k %>" aria-pressed="<%= team === k ? 'true' : 'false' %>">Équipe <%= k %></button><% }) %>
+      </div>
+    </div>
+    <label class="gr-field"><span class="gr-lbl" data-scorer-label><%= g.own ? 'Auteur du CSC (équipe ' + scorerTeam + ')' : 'Buteur' %></span>
+      <select name="g_scorer" required>
+        <option value=""><%= g.own ? 'Choisir l’auteur…' : 'Choisir le buteur…' %></option>
+        <% t[scorerTeam].forEach((r) => { %><option value="<%= r.id %>" <%= String(g.scorer) === String(r.id) ? 'selected' : '' %>><%= label(r) %></option><% }) %>
+      </select>
+    </label>
+    <label class="gr-field" data-assist-field <%= g.own ? 'hidden' : '' %>><span class="gr-lbl">Passeur (facultatif)</span>
+      <select name="g_assist">
+        <option value="">Sans passe</option>
+        <% if (!g.own) t[team].filter((r) => String(r.id) !== String(g.scorer)).forEach((r) => { %><option value="<%= r.id %>" <%= String(g.assist) === String(r.id) ? 'selected' : '' %>><%= label(r) %></option><% }) %>
+      </select>
+    </label>
+    <label class="gr-field gr-min"><span class="gr-lbl">Minute</span>
+      <input type="number" name="g_minute" min="1" max="150" inputmode="numeric" placeholder="—" value="<%= g.minute || '' %>">
+    </label>
+  </div>
 </div>

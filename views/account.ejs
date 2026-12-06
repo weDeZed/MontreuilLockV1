@@ -6,7 +6,7 @@
 
 <% if (season) { %>
   <div class="card split">
-    <div><strong><%= season.name %></strong><br><small><%= member ? 'Tu es inscrit à cette saison ✓' : 'Pas encore inscrit : un organisateur doit valider ton inscription (contacte-les sur Discord).' %></small></div>
+    <div><strong><%= season.name %></strong><br><small><%= member ? 'Tu es inscrit à cette saison.' : 'Pas encore inscrit : un organisateur doit valider ton inscription (contacte-les sur Discord).' %></small></div>
   </div>
 <% } %>
 
@@ -56,9 +56,9 @@
     <form method="post" action="/compte/badges">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <p class="hint" style="margin-top:0">Choisis jusqu’à 3 badges à afficher à côté de ton pseudo (<span data-count>0/3</span>). Sans choix, ce sont tes plus rares.</p>
-      <div class="badge-grid pick" data-max="3">
+      <div class="badge-grid2 pick" data-max="3">
         <% earnedB.forEach((b) => { %>
-          <label class="bdg on" title="<%= b.desc %>"><input type="checkbox" name="featured" value="<%= b.key %>" <%= featKeys.has(b.key) && String(user.featured_badges || '') !== '' ? 'checked' : '' %>><span class="ic"><%= b.mark %></span><span><%= b.label %><% if (Date.now() - b.earned_at < WEEK) { %> <em class="new">Nouveau</em><% } %><small><%= fmt.dateShort(new Date(b.earned_at).toISOString().slice(0, 10)) %></small></span></label>
+          <label class="bdg-pick"><input type="checkbox" name="featured" value="<%= b.key %>" <%= featKeys.has(b.key) && String(user.featured_badges || '') !== '' ? 'checked' : '' %>><% if (Date.now() - b.earned_at < WEEK) { %><em class="new">Nouveau</em><% } %><%- include('partials/badge', { b, date: true }) %></label>
         <% }) %>
       </div>
       <div class="btn-row" style="margin-top:10px">

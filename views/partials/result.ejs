@@ -5,17 +5,33 @@
   <div class="s"><%= m.score_a %> — <%= m.score_b %></div>
   <div class="t B <%= s.winner === 'B' ? 'win' : '' %>">Équipe B</div>
 </div>
-<% if (s.scorers.length || s.assisters.length || s.ownGoals.A || s.ownGoals.B) { %>
-<div class="score-detail">
-  <% ['A', 'B'].forEach((k) => { const sc = s.scorers.filter((r) => r.team === k); const as = s.assisters.filter((r) => r.team === k); %>
-    <div class="sd <%= k %>">
-      <% sc.forEach((r) => { %><div class="sd-goal"><%- fmt.plink(r) %><%= r.goals > 1 ? ' ×' + r.goals : '' %></div><% }) %>
-      <% if (s.ownGoals[k]) { %><div class="sd-goal muted">CSC<%= s.ownGoals[k] > 1 ? ' ×' + s.ownGoals[k] : '' %></div><% } %>
-      <% as.forEach((r) => { %><div class="sd-assist"><span class="sd-lbl">Passe</span> <%- fmt.plink(r) %><%= r.assists > 1 ? ' ×' + r.assists : '' %></div><% }) %>
-      <% if (!sc.length && !as.length && !s.ownGoals[k]) { %><div class="sd-none">—</div><% } %>
+<% if (s.events.length) {
+     const ball = '<svg class="gl-ball" viewBox="0 0 24 24" aria-hidden="true">' + badge.ICONS.ball + '</svg>';
+     const who = (name, uid, guest) => fmt.plink({ pseudo: name, user_id: uid, is_guest: guest }); %>
+<div class="goal-cols">
+  <% ['A', 'B'].forEach((k) => { const list = s.goalsBy[k]; %>
+    <div class="gcol <%= k %>" aria-label="Buts de l’équipe <%= k %>">
+      <% list.forEach((e) => { %>
+        <div class="gl<%= e.own_goal ? ' og' : '' %>">
+          <%- ball %>
+          <div class="gl-main">
+            <div class="gl-name"><% if (e.scorer) { %><%- who(e.scorer, e.scorer_uid, e.scorer_guest) %><% } else { %><span class="muted">Auteur non renseigné</span><% } %><% if (e.own_goal) { %> <span class="og-pill">CSC</span><% } %></div>
+            <% if (e.own_goal) { %>
+              <div class="gl-sub">Joueur de l’équipe <%= e.scorer_team || (k === 'A' ? 'B' : 'A') %></div>
+            <% } else if (e.assister) { %>
+              <div class="gl-sub"><span class="gl-lbl">Passe</span> <%- who(e.assister, e.assist_uid, e.assist_guest) %></div>
+            <% } %>
+          </div>
+          <% if (e.minute) { %><span class="gl-min"><%= e.minute %>'</span><% } %>
+        </div>
+      <% }) %>
+      <% if (!list.length) { %><div class="gl-none">—</div><% } %>
     </div>
   <% }) %>
 </div>
+<% } %>
+<% if (s.guestStats) { %>
+<p class="hint" style="margin:6px 0 0">Les buts et passes des <span class="guest-tag">invités</span> figurent dans le résultat mais ne comptent pas au classement.</p>
 <% } %>
 <% if (s.absents.length) { %>
 <div class="facts"><div><b>Absents</b> <% s.absents.forEach((r, i) => { %><%= i ? ', ' : '' %><%- fmt.plink(r) %><% }) %></div></div>

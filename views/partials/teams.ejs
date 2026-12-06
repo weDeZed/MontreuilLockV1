@@ -11,7 +11,7 @@
       <% if (!t[k].length) { %><li class="muted">—</li><% } %>
     </ul>
     <% if (t.gk[k].length) { %>
-      <div class="gk"><b>Ordre des gardiens</b><ol><% t.gk[k].forEach((r) => { %><li><%= r.pseudo %></li><% }) %></ol></div>
+      <div class="gk"><b>Ordre des gardiens</b><ol><% t.gk[k].forEach((r) => { %><li><%- fmt.plink(r) %></li><% }) %></ol></div>
     <% } %>
   </div>
   <% }) %>

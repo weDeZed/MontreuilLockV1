@@ -53,15 +53,24 @@ ont besoin).
   vote par catégorie, non modifiable. Égalité → l'organisateur départage.
 - Format : un match ne compte (stats, classement, vote MVP) que s'il se joue à 11 contre 11
   (joueurs cochés « présent » sur la feuille de match). Sinon il apparaît « non comptabilisé ».
-- Feuille de match : les buts sont saisis un par un (buteur, passeur facultatif, ou CSC) et le
-  score en découle. Les duos passeur → buteur sont calculés à partir de là.
+- Feuille de match : les buts sont saisis un par un, en mode « But » (équipe, buteur, passeur
+  facultatif de la même équipe, minute facultative) ou « Contre son camp » (équipe qui reçoit le but,
+  auteur choisi dans l'équipe adverse, jamais de passeur). Le score compte tous les buts, CSC
+  compris. Un CSC ne donne ni but, ni passe, ni point : il n'apparaît que dans un compteur
+  informatif sur la fiche du joueur. Le résultat affiche une ligne par but. Les CSC saisis avant
+  cette version n'ont pas d'auteur : un organisateur le renseigne en rouvrant la feuille. Les duos
+  passeur → buteur sont calculés à partir des vrais buts.
 - Absences et désistements : un retenu décoché « présent » est compté absent non prévenu. Il
   perd sa priorité sur ses 2 prochaines inscriptions (il passe derrière les inscrits sans
   pénalité). Un désistement après la clôture reste possible jusqu'au jour du match à 8h, mais
   coûte 1 inscription à priorité réduite ; le premier de la liste d'attente prend la place et
   les organisateurs voient une alerte. Ces trois valeurs se règlent dans Saisons & réglages.
-- Invités : un organisateur peut ajouter un invité sans compte (aux retenus ou comme
-  remplaçant dans une équipe). Il n'a ni stats, ni vote, ni classement.
+- Invités : pour les personnes de passage, un organisateur peut ajouter un invité sans compte
+  (aux retenus ou comme remplaçant dans une équipe). Il est signalé partout par une étiquette
+  « invité » (listes, terrain, résultat, textes Discord). Ses buts et passes se saisissent sur la
+  feuille de match et s'affichent dans le résultat du match, mais ne comptent ni au classement,
+  ni dans les badges, ni dans les duos. Il ne vote pas et ne peut pas être MVP. Il compte bien
+  comme joueur présent pour le 11 contre 11.
 - Stades : ils se créent dans Organisation → Stades (nom, adresse, infos pratiques) et se
   choisissent à la création du match. La page du match affiche un lien « Itinéraire ».
 - Composition : l'outil « Composer les équipes » (Organisation → match) affiche deux terrains.
@@ -76,7 +85,12 @@ ont besoin).
   (score, buteurs, présents) et le vote MVP se débloquent. « Rouvrir » annule une fin par erreur
   tant que la feuille n'est pas saisie.
 - Badges (succès) : 28 badges (matchs joués, buts, triplé, quadruplé, MVP, séries, trophées…)
-  se débloquent automatiquement et sont datés. Chaque joueur en affiche jusqu'à 3 à côté de son
+  se débloquent automatiquement et sont datés. Ils sont dessinés en SVG (composant
+  `views/partials/badge.ejs`, dessin dans `lib/badge.js`, aucun emoji) : la forme du cadre donne la
+  catégorie (cercle attaque, hexagone défense, blason leadership, losange assiduité), la couleur
+  métal la rareté (bronze, argent, or, platine). Un badge verrouillé est gris, avec un cadenas et
+  un anneau de progression. À la connexion suivante, chaque nouveau badge est présenté une fois
+  dans une animation plein écran. Chaque joueur en affiche jusqu'à 3 à côté de son
   pseudo (choix dans Mon compte, sinon ses plus rares) ; ils n'apparaissent pas dans les listes
   d'inscrits. Organisation → Badges liste tous les badges, leur condition et qui les a.
 - Gardiens : un tirage au sort donne, pour chaque équipe, l'ordre de passage dans les buts.

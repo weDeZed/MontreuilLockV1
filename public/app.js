@@ -6,7 +6,7 @@
   function copyText(text, btn) {
     var done = function () {
       var old = btn.textContent;
-      btn.textContent = 'Copié ✓';
+      btn.textContent = 'Copié';
       btn.classList.add('copied');
       setTimeout(function () { btn.textContent = old; btn.classList.remove('copied'); }, 1600);
     };
@@ -60,14 +60,40 @@
   }
 
 
-  // Feuille de match : ajout/suppression de buts, score et format en direct.
+  // Feuille de match : buts un par un (BUT / CONTRE SON CAMP), score et format en direct.
   var sheet = document.getElementById('sheet');
   if (sheet) {
     var teamSize = 11;
+    var dataEl = document.getElementById('sheetPlayers');
+    var players = dataEl ? JSON.parse(dataEl.textContent) : [];
+    var other = function (k) { return k === 'A' ? 'B' : 'A'; };
+    var fillSelect = function (sel, first, list, keep) {
+      sel.innerHTML = '';
+      sel.appendChild(new Option(first, ''));
+      list.forEach(function (p) { sel.appendChild(new Option(p.name, String(p.id))); });
+      sel.value = list.some(function (p) { return String(p.id) === keep; }) ? keep : '';
+    };
+    // Met une ligne en cohérence : en mode BUT le buteur et le passeur sont de l'équipe choisie ;
+    // en mode CSC l'auteur est de l'équipe adverse et il n'y a pas de passeur.
+    var syncRow = function (row) {
+      var own = row.querySelector('[name=g_mode]').value === 'csc';
+      var team = row.querySelector('[name=g_team]').value;
+      var scorerTeam = own ? other(team) : team;
+      row.classList.toggle('is-csc', own);
+      row.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String((b.dataset.mode === 'csc') === own)); });
+      row.querySelectorAll('[data-team]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.team === team)); });
+      row.querySelector('[data-team-label]').textContent = own ? 'But accordé à' : 'Équipe';
+      row.querySelector('[data-scorer-label]').textContent = own ? 'Auteur du CSC (équipe ' + scorerTeam + ')' : 'Buteur';
+      var sc = row.querySelector('[name=g_scorer]');
+      fillSelect(sc, own ? 'Choisir l’auteur…' : 'Choisir le buteur…', players.filter(function (p) { return p.team === scorerTeam; }), sc.value);
+      var as = row.querySelector('[name=g_assist]');
+      var field = row.querySelector('[data-assist-field]');
+      field.hidden = own;
+      fillSelect(as, 'Sans passe', own ? [] : players.filter(function (p) { return p.team === team && String(p.id) !== sc.value; }), own ? '' : as.value);
+    };
     var refresh = function () {
       ['A', 'B'].forEach(function (k) {
-        var n = sheet.querySelectorAll('#goals' + k + ' .goal-row').length;
-        document.getElementById('live' + k).textContent = n;
+        document.getElementById('live' + k).textContent = sheet.querySelectorAll('#goalRows [name=g_team][value=' + k + ']').length;
       });
       var pa = sheet.querySelectorAll('.presence[data-team=A] input:checked').length;
       var pb = sheet.querySelectorAll('.presence[data-team=B] input:checked').length;
@@ -78,18 +104,26 @@
       } else { info.hidden = true; }
     };
     sheet.addEventListener('click', function (e) {
-      var add = e.target.closest('[data-add-goal]');
-      if (add) {
-        var k = add.getAttribute('data-add-goal');
-        var tpl = document.getElementById('tpl' + k);
-        document.getElementById('goals' + k).appendChild(tpl.content.cloneNode(true));
-        refresh();
+      var row = e.target.closest('[data-goal]');
+      var mode = e.target.closest('[data-mode]');
+      var team = e.target.closest('[data-team]');
+      if (row && mode) { row.querySelector('[name=g_mode]').value = mode.dataset.mode; syncRow(row); refresh(); return; }
+      if (row && team) { row.querySelector('[name=g_team]').value = team.dataset.team; syncRow(row); refresh(); return; }
+      if (e.target.closest('[data-add-goal]')) {
+        var list = document.getElementById('goalRows');
+        list.appendChild(document.getElementById('goalTpl').content.cloneNode(true));
+        var added = list.lastElementChild;
+        syncRow(added); refresh();
+        added.querySelector('[name=g_scorer]').focus();
         return;
       }
       var rm = e.target.closest('[data-remove-goal]');
-      if (rm) { rm.closest('.goal-row').remove(); refresh(); }
+      if (rm) { rm.closest('[data-goal]').remove(); refresh(); }
     });
-    sheet.addEventListener('change', refresh);
+    sheet.addEventListener('change', function (e) {
+      if (e.target.name === 'g_scorer') syncRow(e.target.closest('[data-goal]'));
+      refresh();
+    });
     refresh();
   }
 
@@ -139,6 +173,66 @@
     }, { rootMargin: '0px 0px -8% 0px' });
     targets.forEach(function (t) { t.classList.add('reveal'); io.observe(t); });
   }
+})();
+
+// Modale de déblocage de badge : apparition en fondu + zoom, reflet diagonal, puis le nom s'écrit.
+(function () {
+  var box = document.getElementById('unlock');
+  if (!box) return;
+  var items = Array.prototype.slice.call(box.querySelectorAll('.unlock-item'));
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var csrf = document.querySelector('input[name=_csrf]');
+  var timers = [];
+  var idx = 0;
+  var later = function (fn, ms) { timers.push(setTimeout(fn, ms)); };
+
+  function typeName(el, done) {
+    var text = el.getAttribute('data-text') || '';
+    if (reduced) { el.textContent = text; done(); return; }
+    el.textContent = ''; el.classList.add('typing');
+    var i = 0;
+    (function step() {
+      el.textContent = text.slice(0, ++i);
+      if (i < text.length) later(step, 55); else { el.classList.remove('typing'); done(); }
+    })();
+  }
+  function show(i) {
+    timers.forEach(clearTimeout); timers = [];
+    items.forEach(function (it, j) { it.classList.toggle('on', j === i); it.classList.remove('play', 'done'); });
+    var it = items[i];
+    var name = it.querySelector('.unlock-name');
+    name.textContent = '';
+    void it.offsetWidth; // relance les animations CSS
+    it.classList.add('play');
+    // Fondu + zoom (0,9 s), reflet (0,95 → 2,05 s), puis le nom s'écrit.
+    later(function () { typeName(name, function () { it.classList.add('done'); it.querySelector('[data-unlock-next]').focus(); }); }, reduced ? 0 : 2100);
+  }
+  function close() {
+    timers.forEach(clearTimeout);
+    box.classList.remove('open');
+    document.body.style.overflow = '';
+    setTimeout(function () { box.hidden = true; }, 400);
+    if (!csrf) return;
+    var body = new URLSearchParams();
+    body.append('_csrf', csrf.value);
+    items.forEach(function (it) { body.append('keys', it.getAttribute('data-key')); });
+    fetch('/compte/badges/vus', { method: 'POST', body: body, credentials: 'same-origin' });
+  }
+  box.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-unlock-next]')) return;
+    var it = items[idx];
+    if (!it.classList.contains('done')) { // clic pendant l'animation : on termine tout de suite
+      timers.forEach(clearTimeout); timers = [];
+      var n = it.querySelector('.unlock-name'); n.textContent = n.getAttribute('data-text'); n.classList.remove('typing');
+      it.classList.add('done');
+      return;
+    }
+    if (idx < items.length - 1) show(++idx); else close();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) close(); });
+  box.hidden = false;
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(function () { box.classList.add('open'); show(0); });
 })();
 
 // Carrousel de cartes : boutons précédent / suivant (défilement d'une carte)

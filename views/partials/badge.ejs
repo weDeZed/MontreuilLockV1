@@ -1,0 +1,23 @@
+<%#
+  Composant <Badge> : badge de succès dessiné en SVG (lib/badge.js) et sa légende.
+  Attend : b (badge : key, label, desc, cat, tier, num|icon, earned, prog, unit, earned_at)
+  Options : size ('sm' | 'md' | 'lg', défaut 'md'), caption (défaut true), date (défaut false), preview (dessin débloqué même si verrouillé)
+%>
+<% const sz = typeof size !== 'undefined' ? size : 'md';
+   const withCaption = typeof caption === 'undefined' || caption;
+   const withDate = typeof date !== 'undefined' && date && b.earned_at;
+   const isPreview = typeof preview !== 'undefined' && preview;
+   const locked = !b.earned && !isPreview;
+   const tier = badge.TIERS[b.tier] || badge.TIERS.bronze; %>
+<figure class="bdg2 bdg2-<%= sz %><%= locked ? ' locked' : '' %>" data-key="<%= b.key %>" data-tier="<%= b.tier %>" data-cat="<%= b.cat %>">
+  <span class="bdg2-art"><%- badge.svg(b, { forceEarned: isPreview, title: !withCaption }) %></span>
+  <% if (withCaption) { %>
+  <figcaption>
+    <span class="bdg2-name"><%= b.label %></span>
+    <span class="bdg2-meta"><%= tier.label %> · <%= badge.CATEGORIES[b.cat].label %></span>
+    <span class="bdg2-desc"><%= b.desc %></span>
+    <% if (locked && b.prog) { %><span class="bdg2-prog"><%= badge.progressText(b) %></span><% } %>
+    <% if (withDate) { %><span class="bdg2-date">Débloqué le <%= fmt.dateShort(new Date(b.earned_at).toISOString().slice(0, 10)) %></span><% } %>
+  </figcaption>
+  <% } %>
+</figure>

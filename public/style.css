@@ -24,6 +24,7 @@
   --a-bg: rgba(0, 113, 227, .09);
   --b: #e8590c;
   --b-bg: rgba(255, 120, 40, .11);
+  --guest: #8944ab; --guest-bg: rgba(175, 82, 222, .1);
   --gold: #d4a017;
   --silver: #a1a1a6;
   --bronze: #b8763e;
@@ -42,6 +43,7 @@
     --red: #ff453a; --red-bg: rgba(255, 69, 58, .16); --ok: #30d158; --ok-bg: rgba(48, 209, 88, .16);
     --amber: #ff9f0a; --amber-bg: rgba(255, 159, 10, .16);
     --a: #4ea4ff; --a-bg: rgba(10, 132, 255, .16); --b: #ff8a3d; --b-bg: rgba(255, 138, 61, .15);
+    --guest: #bf5af2; --guest-bg: rgba(191, 90, 242, .16);
     --bar: rgba(22, 22, 23, .72); --shadow: none;
   }
 }
@@ -319,13 +321,12 @@ footer { text-align: center; color: var(--faint); font-size: .76rem; padding: 12
 .pos-A { background: var(--b-bg); color: var(--b); }
 @media (prefers-color-scheme: dark) { .pos-G { color: #ffd60a; } }
 .guest { font-weight: 500; }
+.guest-tag { display: inline-block; font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; margin-left: 2px; border-radius: 999px; vertical-align: middle; color: var(--guest); background: var(--guest-bg); border: 1px dashed var(--guest); line-height: 1.4; }
+.token.guest .token-dot { background: var(--guest); border-style: dashed; }
+.token.guest .token-name::after, .chip.guest .chip-name::after { content: 'INV'; margin-left: 4px; font-size: .58rem; font-weight: 800; letter-spacing: .04em; opacity: .85; }
+.chip.guest { outline: 1px dashed var(--guest); outline-offset: -1px; }
 
 /* Badges et trophées */
-.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
-.bdg { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--card-2); font-size: .84rem; font-weight: 500; color: var(--muted); filter: grayscale(1); opacity: .6; }
-.bdg.on { filter: none; opacity: 1; color: var(--ink); }
-.bdg .ic { font-size: 1.35rem; }
-.bdg small { display: block; }
 .trophy-list { display: grid; gap: 8px; }
 @media (min-width: 620px) { .trophy-list { grid-template-columns: 1fr 1fr; } }
 .trophy { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--card-2); color: var(--ink); }
@@ -334,7 +335,6 @@ footer { text-align: center; color: var(--faint); font-size: .76rem; padding: 12
 .trophy b { display: block; font-weight: 600; }
 
 /* Feuille de match */
-.goal-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: center; margin-bottom: 6px; }
 .goal-row select { min-height: 42px; padding: 8px 30px 8px 12px; font-size: .9rem; background-position: right 10px center; }
 .presence { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .pres { display: flex; align-items: center; gap: 10px; font-weight: 500; color: var(--ink); font-size: .95rem; padding: 6px 0; margin: 0; }
@@ -471,32 +471,19 @@ footer { text-align: center; color: var(--faint); font-size: .76rem; padding: 12
 .endsteps a { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--fill-2); color: var(--ink); }
 .endsteps a:hover { text-decoration: none; background: var(--fill); }
 .endsteps span { font-size: .85rem; color: var(--muted); }
-.endsteps .ok a { background: var(--ok-bg); } .endsteps .ok b::after { content: " ✓"; color: var(--ok); }
+.endsteps .ok a { background: var(--ok-bg); } .endsteps .ok b::after { content: ""; display: inline-block; width: .32em; height: .62em; margin-left: .45em; border: solid var(--ok); border-width: 0 2px 2px 0; transform: translateY(-.12em) rotate(45deg); }
+.ico-x { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; vertical-align: middle; }
 .endsteps .todo a { background: var(--accent-soft); } .endsteps .todo span { color: var(--accent-ink); font-weight: 600; }
 .endsteps .wait a, .endsteps .skip a { opacity: .6; }
 .badge.ended { background: var(--amber-bg); color: var(--amber); }
 /* Badges (succès) */
 .name-line { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .hbadges { display: inline-flex; gap: 4px; }
-.hb { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 4px rgba(0, 0, 0, .1); font-size: 1.15rem; cursor: help; }
-.badge-grid.pick .bdg { cursor: pointer; position: relative; }
-.badge-grid.pick input { position: absolute; top: 8px; right: 8px; margin: 0; }
-.badge-grid.pick .bdg:has(input:checked) { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
-.badge-grid.pick .bdg:has(input:disabled:not(:checked)) { opacity: .6; }
-.bdg .new { font-style: normal; font-size: .68rem; font-weight: 700; color: #fff; background: var(--accent); border-radius: 6px; padding: 1px 5px; }
 .badge-cat { list-style: none; margin: 0; padding: 0; }
 .badge-cat li { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .badge-cat li:last-child { border-bottom: 0; }
-.badge-cat .ic { font-size: 1.8rem; width: 44px; height: 44px; display: grid; place-items: center; background: var(--card-2); border-radius: 12px; flex-shrink: 0; }
 .bc-main { flex: 1; min-width: 0; }
 .bc-bar { height: 5px; border-radius: 3px; background: var(--fill); margin: 8px 0 4px; overflow: hidden; }
 .bc-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 .bc-holders { margin: 6px 0 0; font-size: .9rem; line-height: 1.7; }
 /* Buteurs et passeurs par équipe, sous le score */
-.score-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin: 6px 0 4px; text-align: center; font-size: .9rem; position: relative; }
-.score-detail::before { content: ""; position: absolute; left: 50%; top: 2px; bottom: 2px; width: 1px; background: var(--line); }
-.score-detail .sd { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.score-detail a { color: inherit; font-weight: 600; }
-.sd-assist { color: var(--muted); font-size: .84rem; }
-.sd-assist a { font-weight: 500; }
-.sd-none { color: var(--faint); }

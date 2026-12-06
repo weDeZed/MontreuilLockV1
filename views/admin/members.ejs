@@ -40,7 +40,7 @@
           <a class="title" href="/joueur/<%= encodeURIComponent(u.pseudo) %>"><%= u.pseudo %></a> <%- fmt.pos(u.positions) %>
           <% if (u.role === 'organizer') { %><span class="badge orga">Orga</span><% } %>
           <% if (!u.active) { %><span class="badge off">Désactivé</span><% } %>
-          <% if (season && u.in_season) { %><span class="badge open">Saison ✓</span><% } %>
+          <% if (season && u.in_season) { %><span class="badge open">En saison</span><% } %>
           <% if (u.penalty_left > 0) { %><span class="badge full" title="Inscriptions restantes à priorité réduite">Priorité −<%= u.penalty_left %></span><% } %>
           <br><small><%= u.name %> · <%= u.email %></small>
           <% if (u.absences || u.lates) { %><br><small><%= u.absences %> absence<%= u.absences > 1 ? 's' : '' %> non prévenue<%= u.absences > 1 ? 's' : '' %> · <%= u.lates %> désistement<%= u.lates > 1 ? 's' : '' %> tardif<%= u.lates > 1 ? 's' : '' %></small><% } %>

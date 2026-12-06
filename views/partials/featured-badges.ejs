@@ -1,2 +1,2 @@
 <%# Badges mis en avant à côté du pseudo. Attend : featured %>
-<% if (featured && featured.length) { %><span class="hbadges"><% featured.forEach((b) => { %><span class="hb" title="<%= b.label %> — <%= b.desc %>"><%= b.mark %></span><% }) %></span><% } %>
+<% if (featured && featured.length) { %><span class="hbadges"><% featured.forEach((b) => { %><span class="hb" title="<%= b.label %> — <%= b.desc %>"><%- include('badge', { b, size: 'sm', caption: false }) %></span><% }) %></span><% } %>

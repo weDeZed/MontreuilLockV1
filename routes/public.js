@@ -167,6 +167,12 @@ router.post('/compte/badges', auth.requireLogin, (req, res) => {
   res.redirect('/compte?ok=' + encodeURIComponent(keys.length ? 'Badges mis en avant enregistrés.' : req.body.mode === 'auto' ? 'Badges mis en avant automatiquement (les plus rares).' : 'Aucun badge mis en avant.') + '#badges');
 });
 
+// Modale de déblocage fermée : les badges présentés sont marqués comme vus.
+router.post('/compte/badges/vus', auth.requireLogin, (req, res) => {
+  core.markBadgesSeen(req.user.id, [].concat(req.body.keys || []).map(String).slice(0, 50));
+  res.status(204).end();
+});
+
 router.post('/compte/profil', auth.requireLogin, (req, res) => {
   const name = String(req.body.name || '').trim();
   const email = String(req.body.email || '').trim().toLowerCase();
