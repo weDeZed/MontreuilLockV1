@@ -397,6 +397,30 @@ function sheetPlayers(html) {
   r = await orga.get('/orga/membres?filtre=hors-saison');
   ok(r.text.includes(`>${players[2].name}</a>`), 'le joueur retiré apparaît dans « Hors saison »');
 
+  // Création de compte par un organisateur, puis le joueur choisit son mot de passe via le lien
+  r = await orga.get('/orga/membres');
+  ok(r.text.includes('Créer un compte'), 'membres : formulaire de création de compte');
+  r = await orga.post('/orga/membres/nouveau', { pseudo: 'Côme Neuf', name: '', email: '', season: '1' });
+  const created = dec(r.loc);
+  const resetUrl = /lien=([^&]+)/.exec(created);
+  ok(!!resetUrl && created.includes('pour=Côme Neuf') && created.includes('nouveau=1'), 'compte créé par l’orga, lien de mot de passe fourni');
+  r = await orga.get(r.loc);
+  ok(r.text.includes('Compte créé pour Côme Neuf') && r.text.includes('come.neuf.matchday@gmail.fr') && />Côme Neuf<\/a>[\s\S]{0,400}En saison/.test(r.text), 'compte : e-mail provisoire et inscrit à la saison');
+  r = await orga.post('/orga/membres/nouveau', { pseudo: 'côme neuf' });
+  ok(dec(r.loc).includes('déjà pris'), 'création refusée si le pseudo existe déjà');
+  r = await orga.post('/orga/membres/nouveau', { pseudo: 'Mail Faux', email: 'pas-un-mail' });
+  ok(dec(r.loc).includes('e-mail invalide'), 'création refusée si l’e-mail est invalide');
+  const newbie = new Client('newbie');
+  const resetPath = new URL(resetUrl[1]).pathname;
+  await newbie.get(resetPath);
+  r = await newbie.post(resetPath, { password: 'nouveaumdp1', password2: 'nouveaumdp1', confirm: 'nouveaumdp1' });
+  ok(r.status === 302 && dec(r.loc).includes('Mot de passe modifié'), 'le joueur choisit son mot de passe via le lien');
+  const relog = new Client('relog');
+  r = await relog.post('/connexion', { email: 'come.neuf.matchday@gmail.fr', password: 'nouveaumdp1' });
+  ok(r.status === 302 && !r.loc.includes('connexion'), 'le joueur se connecte après avoir choisi son mot de passe');
+  r = await anon.post('/orga/membres/nouveau', { pseudo: 'Intrus' });
+  ok(r.status !== 302 || !dec(r.loc).includes('Compte créé'), 'un non-organisateur ne peut pas créer de compte');
+
   // Journal et réglages
   r = await orga.get('/orga/journal');
   ok(r.text.includes('Désistement après clôture') && r.text.includes('Ordre des gardiens tiré') && r.text.includes('Feuille de match'), 'journal des actions');

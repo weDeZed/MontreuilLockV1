@@ -50,5 +50,6 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   res.status(500).render('message', { title: 'Oups', text: 'Une erreur est survenue. Réessaie dans un instant.' });
 });
 
-const PORT = process.env.PORT || 3000;
+// SERVER_PORT : port attribué par Pterodactyl.
+const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
 app.listen(PORT, () => console.log(`Site lancé sur http://localhost:${PORT}`));

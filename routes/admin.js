@@ -582,7 +582,7 @@ router.get('/membres', (req, res) => {
   res.render('admin/members', {
     title: 'Membres', members, season, q, filtre: req.query.filtre || '',
     pendingCount: season ? get(`SELECT COUNT(*) AS n FROM users u WHERE u.active = 1 AND u.id NOT IN (SELECT user_id FROM season_members WHERE season_id = ?)`, season.id).n : 0,
-    resetLink: req.query.lien || null, resetFor: req.query.pour || null,
+    resetLink: req.query.lien || null, resetFor: req.query.pour || null, isNew: req.query.nouveau === '1',
   });
 });
 
@@ -591,6 +591,43 @@ function loadUserParam(req, res, next) {
   if (!req.target) return backTo(res, '/orga/membres', 'Membre introuvable.', true);
   next();
 }
+
+// Création d'un compte par un organisateur : mot de passe aléatoire que personne ne connaît, puis lien de
+// réinitialisation à envoyer au joueur. Sans e-mail, on met une adresse provisoire prenom.matchday@gmail.fr
+// que le joueur pourra remplacer depuis son compte (ses stats suivent le compte, pas l'e-mail).
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PSEUDO_RE = /^[\p{L}\p{N}_.\- ]{2,24}$/u;
+const pseudoKey = (p) => p.trim().toLocaleLowerCase('fr');
+const mailSlug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '') || 'joueur';
+
+router.post('/membres/nouveau', (req, res) => {
+  const back = '/orga/membres#nouveau';
+  const pseudo = String(req.body.pseudo || '').trim().replace(/\s+/g, ' ');
+  const name = String(req.body.name || '').trim() || pseudo;
+  let email = String(req.body.email || '').trim().toLowerCase();
+  if (!PSEUDO_RE.test(pseudo)) return backTo(res, back, 'Le pseudo doit faire 2 à 24 caractères (lettres, chiffres, espace, _ . -).', true);
+  if (name.length < 2 || name.length > 60) return backTo(res, back, 'Le nom doit faire 2 à 60 caractères.', true);
+  if (email && !EMAIL_RE.test(email)) return backTo(res, back, 'Adresse e-mail invalide (laisse vide pour une adresse provisoire).', true);
+  if (get('SELECT 1 FROM users WHERE pseudo_key = ?', pseudoKey(pseudo))) return backTo(res, back, `Le pseudo « ${pseudo} » est déjà pris.`, true);
+  if (email && get('SELECT 1 FROM users WHERE email = ?', email)) return backTo(res, back, 'Un compte existe déjà avec cet e-mail.', true);
+  if (!email) {
+    const base = mailSlug(pseudo);
+    email = `${base}.matchday@gmail.fr`;
+    for (let i = 2; get('SELECT 1 FROM users WHERE email = ?', email); i++) email = `${base}${i}.matchday@gmail.fr`;
+  }
+  const season = core.currentSeason();
+  const addToSeason = season && req.body.season === '1';
+  const token = auth.token(32);
+  tx(() => {
+    const r = run('INSERT INTO users(name, pseudo, pseudo_key, email, password_hash, role, created_at) VALUES(?,?,?,?,?,?,?)',
+      name, pseudo, pseudoKey(pseudo), email, auth.hashPassword(auth.token(18)), 'player', Date.now());
+    const id = Number(r.lastInsertRowid);
+    if (addToSeason) run('INSERT OR IGNORE INTO season_members(season_id, user_id, joined_at) VALUES(?,?,?)', season.id, id, Date.now());
+    run('INSERT INTO password_resets(token, user_id, expires_at) VALUES(?,?,?)', token, id, Date.now() + 24 * 3600000);
+    audit(req.user.id, null, `Compte créé pour ${pseudo} (${email})${addToSeason ? ', inscrit à la saison ' + season.name : ''}`);
+  });
+  res.redirect(`/orga/membres?lien=${enc(`${res.locals.baseUrl}/reinitialiser/${token}`)}&pour=${enc(pseudo)}&nouveau=1`);
+});
 
 router.post('/membres/:id/role', loadUserParam, (req, res) => {
   const u = req.target;

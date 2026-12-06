@@ -3,11 +3,25 @@
 
 <% if (resetLink) { %>
   <div class="card ring">
-    <h3>Lien de réinitialisation pour <%= resetFor %></h3>
-    <p class="hint">Valable 24 h, à envoyer en message privé sur Discord.</p>
+    <h3><%= isNew ? 'Compte créé pour ' + resetFor : 'Lien de réinitialisation pour ' + resetFor %></h3>
+    <p class="hint"><%= isNew ? 'Envoie ce lien en message privé sur Discord : il permet à ' + resetFor + ' de choisir son mot de passe. Valable 24 h, tu peux en générer un nouveau avec « Lien mot de passe ».' : 'Valable 24 h, à envoyer en message privé sur Discord.' %></p>
     <div class="copybox"><input id="rl" type="text" readonly value="<%= resetLink %>" onclick="this.select()"><button class="btn lime" data-copy="rl">Copier</button></div>
   </div>
 <% } %>
+
+<details class="card" id="nouveau" <%= flashErr ? 'open' : '' %>>
+  <summary><strong>Créer un compte</strong></summary>
+  <p class="hint">Pour un joueur qui n’a pas encore de compte. Tu obtiens ensuite un lien à lui envoyer pour qu’il choisisse son mot de passe.</p>
+  <form method="post" action="/orga/membres/nouveau">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="field"><label for="nv-pseudo">Pseudo</label><input id="nv-pseudo" name="pseudo" type="text" required minlength="2" maxlength="24" autocomplete="off" placeholder="Ex. Kevin"></div>
+    <div class="field"><label for="nv-name">Nom <span class="muted">(facultatif, le pseudo par défaut)</span></label><input id="nv-name" name="name" type="text" maxlength="60" autocomplete="off"></div>
+    <div class="field"><label for="nv-email">E-mail <span class="muted">(facultatif)</span></label><input id="nv-email" name="email" type="email" autocomplete="off" placeholder="Laisse vide : adresse provisoire pseudo.matchday@gmail.fr">
+      <p class="hint" style="margin:4px 0 0">Le joueur pourra la remplacer depuis « Mon compte », sans perdre ses stats.</p></div>
+    <% if (season) { %><label class="check"><input type="checkbox" name="season" value="1" checked> Inscrire à la saison « <%= season.name %> »</label><% } %>
+    <button class="btn lime">Créer le compte et obtenir le lien</button>
+  </form>
+</details>
 
 <div class="card">
   <form method="get" class="copybox" style="margin-bottom:10px">
