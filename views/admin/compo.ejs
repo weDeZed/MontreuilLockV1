@@ -1,0 +1,55 @@
+<%- include('../partials/head') %>
+<% const retained = regs.retained.length; const max = core.MAX_PLAYERS; %>
+<p><a href="/orga/matchs/<%= m.id %>#equipes">← Retour au match</a></p>
+<div class="split" style="margin-bottom:6px">
+  <h1 style="margin:0">Composition des équipes</h1>
+  <span class="badge <%= m.teams_published ? 'teams' : '' %>"><%= m.teams_published ? 'Publiée' : 'Brouillon' %></span>
+</div>
+<p class="muted" style="margin-top:0"><%= fmt.dateLong(m.date).replace(/^./, (x) => x.toUpperCase()) %> · <%= fmt.timeFr(m.time) %> · <%= place.name %> · <%= retained %>/<%= max %> retenus</p>
+
+<% if (retained < max && !played) { %><div class="alert warn">Seulement <%= retained %>/<%= max %> retenus pour l’instant : tu peux déjà commencer, la compo se complètera au fil des inscriptions.</div><% } %>
+<% if (played) { %><div class="alert warn">Match déjà joué : modifier les équipes change les stats (victoires, clean sheets).</div><% } %>
+
+<form id="compoForm" method="post" action="/orga/matchs/<%= m.id %>/compo">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="layout" id="layoutInput" value="">
+  <div class="compo-bar">
+    <div class="btn-row">
+      <button class="btn ghost small" name="action" value="random" data-ask="Tirer les équipes au sort ? La composition actuelle sera remplacée.">Tirage au sort</button>
+      <button class="btn ghost small" type="button" id="clearAll">Tout retirer</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost small" name="action" value="save">Enregistrer</button>
+      <button class="btn lime small" name="action" value="publish"><%= m.teams_published ? 'Enregistrer (publié)' : 'Enregistrer et publier' %></button>
+      <% if (m.teams_published && !played) { %><button class="btn ghost small" name="action" value="unpublish">Masquer</button><% } %>
+    </div>
+  </div>
+
+  <div class="seg compo-switch" role="tablist" aria-label="Équipe affichée">
+    <button type="button" class="on a" data-show="A">Équipe A <span data-count="A">0</span></button>
+    <button type="button" class="b" data-show="B">Équipe B <span data-count="B">0</span></button>
+  </div>
+
+  <div class="compo" id="compo" data-show="A" data-json="<%= json %>">
+    <% ['A', 'B'].forEach((k, i) => { %>
+      <section class="compo-team <%= k %>" data-team="<%= k %>" style="order:<%= i * 2 %>">
+        <div class="compo-head">
+          <h2>Équipe <%= k %> <small><span data-count="<%= k %>">0</span>/11</small></h2>
+          <select name="formation_<%= k.toLowerCase() %>" data-formation="<%= k %>" aria-label="Schéma de l’équipe <%= k %>"></select>
+        </div>
+        <div class="pitch" data-pitch="<%= k %>"><%- include('../partials/pitch-lines') %></div>
+        <div class="dropzone teambench" data-zone="bench" data-team="<%= k %>">
+          <b>Remplaçants <%= k %></b><div class="chips"></div><span class="dz-hint">Dépose ici un joueur hors du terrain</span>
+        </div>
+      </section>
+    <% }) %>
+    <aside class="dropzone compo-pool" data-zone="pool" style="order:1">
+      <div class="pool-head"><b>À placer <span id="poolCount">0</span></b><span class="pool-tip" id="poolTip">Glisse un joueur sur un poste</span></div>
+      <div class="chips" id="pool"></div>
+    </aside>
+  </div>
+  <p class="hint compo-help">Ordinateur : glisse-dépose les joueurs sur les postes ; déposer sur un poste occupé échange les deux joueurs.
+    Téléphone : touche un joueur puis un poste (ou glisse-le vers le haut depuis la barre du bas). Touche la barre « À placer » pour retirer un joueur du terrain.</p>
+</form>
+<script src="/compo.js?v=3" defer></script>
+<%- include('../partials/foot') %>

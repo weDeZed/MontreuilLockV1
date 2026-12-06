@@ -1,0 +1,16 @@
+<%- include('partials/head') %>
+<div class="card auth">
+  <h1>Nouveau mot de passe</h1>
+  <% if (!valid) { %>
+    <div class="alert err">Ce lien n’est plus valable. Refais une demande.</div>
+    <a class="btn" href="/mot-de-passe-oublie">Nouvelle demande</a>
+  <% } else { %>
+    <% if (error) { %><div class="alert err"><%= error %></div><% } %>
+    <form method="post">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label for="password">Nouveau mot de passe</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+      <button class="btn block">Enregistrer</button>
+    </form>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

@@ -1,0 +1,113 @@
+<%- include('partials/head', { heroPage: true }) %>
+<% if (!season) { %>
+  <section class="hero-x">
+    <div class="bg" aria-hidden="true"></div>
+    <div class="kicker">Montreuil Lock · Football du samedi</div>
+    <h1 class="script">Bienvenue</h1>
+    <p class="tagline">Aucune saison n’est en cours pour le moment.</p>
+    <div class="cta-row">
+      <% if (isOrga) { %><a class="btn lime" href="/orga/saisons">Créer une saison</a><% } else if (!user) { %><a class="btn lime" href="/inscription">Créer mon compte</a><a class="btn" href="/connexion">Connexion</a><% } %>
+    </div>
+  </section>
+<% } else { %>
+  <% const n = next; const max = core.MAX_PLAYERS; const c = n ? n.regs.retained.length : 0; %>
+  <section class="hero-x">
+    <div class="bg" aria-hidden="true"></div>
+    <div class="kicker"><%= n ? 'Prochain match · ' + season.name : season.name %></div>
+    <h1 class="script">Matchday</h1>
+    <p class="tagline">Chaque match raconte une histoire.</p>
+    <% if (!n) { %>
+      <p class="note">Prochain match pas encore programmé. Le lien sera partagé sur Discord.</p>
+    <% } else { %>
+      <div class="match-line">
+        <span><%= fmt.dateLong(n.date) %></span>
+        <span><%= fmt.timeFr(n.time) %></span>
+        <span><%= n.place.name %></span>
+        <span class="pill <%= (n.state.key === 'open' || n.state.key === 'teams') ? 'live' : '' %>"><%= n.state.label %></span>
+      </div>
+      <% if (n.cancelled) { %>
+        <p class="note">Match annulé<%= n.cancel_reason ? ' · ' + n.cancel_reason : '' %></p>
+      <% } else if (n.state.key === 'soon') { %>
+        <p class="note">Ouverture des inscriptions dans<span class="count countdown" data-until="<%= n.opens_at %>">--:--:--</span></p>
+      <% } else if (n.state.key === 'open' || n.state.key === 'full') { %>
+        <div class="spots-x"><div class="track"><i style="width:<%= Math.min(100, Math.round(c / max * 100)) %>%"></i></div>
+          <div class="lbl"><span><%= c %> / <%= max %> joueurs</span><span><%= c >= max ? 'Complet' : (max - c) + ' place' + (max - c > 1 ? 's' : '') %></span></div></div>
+      <% } %>
+      <% if (n.me) { %>
+        <p class="note"><%= n.me.position <= max ? 'Tu es retenu · n° ' + n.me.position + ' / ' + max : 'Liste d’attente · position ' + (n.me.position - max) %></p>
+        <div class="cta-row"><a class="btn" href="/m/<%= n.slug %>">Voir le match</a></div>
+      <% } else if (!n.cancelled) { %>
+        <div class="cta-row">
+          <% if (n.state.key === 'open' && (!user || member)) { %><a class="btn lime xl" href="/m/<%= n.slug %>">Je participe</a><% } else { %><a class="btn" href="/m/<%= n.slug %>">Voir le match</a><% } %>
+        </div>
+      <% } %>
+    <% } %>
+    <div class="scroll-cue" aria-hidden="true">Défiler<i></i></div>
+  </section>
+
+  <% if (user && !member) { %>
+    <div class="card ring-amber">
+      <strong>Tu n’es pas encore inscrit à « <%= season.name %> ».</strong><br>
+      <small>Un organisateur doit valider ton inscription pour que tu puisses t’inscrire aux matchs et apparaître au classement. Contacte-les sur Discord.</small>
+    </div>
+  <% } %>
+  <% if (n && n.teamsData) { %>
+    <div class="card"><h2>Compositions</h2><%- include('partials/teams', { t: n.teamsData, meId: user ? user.id : null }) %></div>
+  <% } %>
+
+  <% const cards = [];
+     if (n) cards.push({ k: 'Prochain match · ' + fmt.timeFr(n.time), ttl: fmt.dateShort(n.date), sub: n.place.name + ' · ' + c + ' / ' + max, href: '/m/' + n.slug, go: 'Voir', img: 'var(--img-hero)' });
+     if (last && last.score_a !== null) cards.push({ k: 'Dernier résultat · ' + fmt.dateShort(last.date), ttl: last.score_a + ' — ' + last.score_b, sub: 'Équipe A · Équipe B', href: '/m/' + last.slug, go: 'Le match', img: 'var(--img-crowd)' });
+     cards.push({ k: season.name, ttl: 'Classement', sub: 'Points, buts, passes, MVP', href: '/classement', go: 'Explorer', img: 'var(--img-night)' });
+     cards.push({ k: 'Toutes les saisons', ttl: 'Historique', sub: 'Chaque match, chaque score', href: '/historique', go: 'Explorer', img: 'var(--img-crowd)' }); %>
+  <section class="carousel" aria-label="À la une">
+    <div class="carousel-head">
+      <h2>À la une</h2>
+      <div class="carousel-nav">
+        <button type="button" data-car="-1" aria-label="Précédent"><svg class="ico" viewBox="0 0 24 24" width="18" height="18"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+        <button type="button" data-car="1" aria-label="Suivant"><svg class="ico" viewBox="0 0 24 24" width="18" height="18"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      </div>
+    </div>
+    <div class="track-x">
+      <% cards.forEach((cd) => { %>
+        <a class="ccard" href="<%= cd.href %>">
+          <span class="img" style="background-image:<%= cd.img %>" aria-hidden="true"></span>
+          <span class="k"><%= cd.k %></span>
+          <span class="row"><span><span class="ttl"><%= cd.ttl %></span><span class="sub" style="display:block"><%= cd.sub %></span></span><span class="go"><%= cd.go %></span></span>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+
+  <% votes.forEach((v) => { %>
+    <div class="card split ring">
+      <div><strong>Vote MVP en cours</strong><br><small>Match du <%= fmt.dateShort(v.date) %><%= v.canVote ? (v.voted >= 2 ? ' · tu as voté ✓' : ' · à toi de voter !') : '' %></small></div>
+      <a class="btn <%= v.canVote && v.voted < 2 ? 'lime' : 'ghost' %>" href="/v/<%= v.vote_slug %>"><%= v.canVote && v.voted < 2 ? 'Voter' : 'Voir' %></a>
+    </div>
+  <% }) %>
+
+  <div class="grid grid-2">
+    <% if (last) { %>
+      <div class="card">
+        <div class="card-head"><h2>Dernier résultat</h2><a href="/m/<%= last.slug %>"><small><%= fmt.dateShort(last.date) %></small></a></div>
+        <% if (last.vote_status !== 'none') { %><p style="margin:-4px 0 8px"><a href="/v/<%= last.vote_slug %>"><small><%= last.vote_status === 'open' ? 'Vote MVP en cours →' : 'Résultats du vote MVP →' %></small></a></p><% } %>
+        <%- include('partials/result', { m: last, s: last.summary }) %>
+      </div>
+    <% } %>
+    <div class="card">
+      <div class="card-head"><h2>Top 5</h2><a href="/classement"><small>Classement complet →</small></a></div>
+      <% if (!top.length || !top.some((r) => r.played)) { %>
+        <p class="empty">Le classement démarre au premier match.</p>
+      <% } else { %>
+        <ol class="plist">
+          <% top.forEach((r) => { %>
+            <li><% if (r.rank <= 3) { %><span class="medal m<%= r.rank %>"><%= r.rank %></span><% } else { %><span class="n"><%= r.rank %></span><% } %>
+              <a href="/joueur/<%= encodeURIComponent(r.pseudo) %>"><%= r.pseudo %></a>
+              <span class="r"><strong><%= r.points %></strong> <small>pts</small></span></li>
+          <% }) %>
+        </ol>
+      <% } %>
+    </div>
+  </div>
+<% } %>
+<%- include('partials/foot') %>

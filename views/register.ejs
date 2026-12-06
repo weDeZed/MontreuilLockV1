@@ -1,0 +1,18 @@
+<%- include('partials/head') %>
+<div class="auth">
+  <div class="card">
+    <h1>Créer un compte</h1>
+    <% if (error) { %><div class="alert err"><%= error %></div><% } %>
+    <form method="post" action="/inscription">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="next" value="<%= next %>">
+      <div class="field"><label for="name">Nom</label><input id="name" name="name" type="text" autocomplete="name" required maxlength="60" value="<%= v.name || '' %>"></div>
+      <div class="field"><label for="pseudo">Pseudo</label><input id="pseudo" name="pseudo" type="text" required maxlength="24" value="<%= v.pseudo || '' %>"><div class="hint">Unique. C’est le nom affiché dans les listes et le classement.</div></div>
+      <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="email" required value="<%= v.email || '' %>"></div>
+      <div class="field"><label for="password">Mot de passe</label><input id="password" name="password" type="password" autocomplete="new-password" required minlength="8"><div class="hint">8 caractères minimum.</div></div>
+      <button class="btn lime block">Créer mon compte</button>
+    </form>
+    <p style="margin-top:12px">Déjà inscrit ? <a href="/connexion?next=<%= encodeURIComponent(next) %>">Se connecter</a></p>
+  </div>
+</div>
+<%- include('partials/foot') %>

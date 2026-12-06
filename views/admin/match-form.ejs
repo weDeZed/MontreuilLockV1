@@ -1,0 +1,13 @@
+<%- include('../partials/head') %>
+<p><a href="/orga">← Espace organisateur</a></p>
+<div class="card" style="max-width:560px">
+  <h1>Nouveau match</h1>
+  <p class="muted">Rattaché à la saison « <%= season.name %> ».</p>
+  <% if (typeof error !== 'undefined' && error) { %><div class="alert err"><%= error %></div><% } %>
+  <form method="post" action="/orga/matchs">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <%- include('match-fields', { v, stadiums }) %>
+    <button class="btn lime block">Créer le match et générer le lien</button>
+  </form>
+</div>
+<%- include('../partials/foot') %>

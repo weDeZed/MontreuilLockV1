@@ -1,0 +1,17 @@
+<%- include('partials/head') %>
+<div class="card auth">
+  <h1>Mot de passe oublié</h1>
+  <% if (sent) { %>
+    <div class="alert ok">Si un compte existe avec cette adresse, un e-mail avec un lien vient d’être envoyé (valable 1 heure).</div>
+    <p class="muted">Rien reçu ? Vérifie tes spams ou demande un lien à un organisateur sur Discord.</p>
+  <% } else { %>
+    <p class="muted">Indique ton e-mail : tu recevras un lien pour choisir un nouveau mot de passe.</p>
+    <form method="post">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" required></div>
+      <button class="btn block">Envoyer le lien</button>
+    </form>
+  <% } %>
+  <p style="margin-top:12px"><a href="/connexion">Retour à la connexion</a></p>
+</div>
+<%- include('partials/foot') %>

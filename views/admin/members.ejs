@@ -1,0 +1,69 @@
+<%- include('../partials/head') %>
+<%- include('../partials/orga-tabs', { active: 'membres' }) %>
+
+<% if (resetLink) { %>
+  <div class="card ring">
+    <h3>Lien de réinitialisation pour <%= resetFor %></h3>
+    <p class="hint">Valable 24 h, à envoyer en message privé sur Discord.</p>
+    <div class="copybox"><input id="rl" type="text" readonly value="<%= resetLink %>" onclick="this.select()"><button class="btn lime" data-copy="rl">Copier</button></div>
+  </div>
+<% } %>
+
+<div class="card">
+  <form method="get" class="copybox" style="margin-bottom:10px">
+    <input type="search" name="q" value="<%= q %>" placeholder="Rechercher un nom, pseudo ou e-mail" aria-label="Rechercher">
+    <button class="btn ghost">Chercher</button>
+  </form>
+  <div class="tabs" style="margin-bottom:8px">
+    <a class="<%= filtre ? '' : 'on' %>" href="/orga/membres">Tous</a>
+    <% if (season) { %><a class="<%= filtre === 'hors-saison' ? 'on' : '' %>" href="/orga/membres?filtre=hors-saison">Hors saison<%= pendingCount ? ' (' + pendingCount + ')' : '' %></a><% } %>
+    <a class="<%= filtre === 'penalites' ? 'on' : '' %>" href="/orga/membres?filtre=penalites">Absences & pénalités</a>
+  </div>
+  <% const bulk = filtre === 'hors-saison' && season && members.length; %>
+  <% if (filtre === 'hors-saison' && season) { %>
+    <p class="hint" style="margin-top:0">Comptes actifs pas encore inscrits à « <%= season.name %> ». Seuls les inscrits à la saison peuvent s’inscrire aux matchs et apparaître au classement.</p>
+  <% } %>
+  <% if (bulk) { %>
+    <form method="post" action="/orga/membres/saison-groupe" id="bulk" class="split" style="margin-bottom:6px">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label class="check" style="margin:0"><input type="checkbox" id="checkAll"> Tout cocher</label>
+      <button class="btn small">Inscrire la sélection à la saison</button>
+    </form>
+  <% } %>
+  <p class="muted"><%= members.length %> membre<%= members.length > 1 ? 's' : '' %><%= season ? ' · saison : ' + season.name : '' %></p>
+  <% if (filtre === 'hors-saison' && !members.length) { %><p class="empty">Tous les comptes actifs sont inscrits à la saison.</p><% } %>
+  <ul class="list-matches">
+    <% members.forEach((u) => { %>
+      <li>
+        <div>
+          <% if (bulk) { %><input type="checkbox" name="user_ids" value="<%= u.id %>" form="bulk" class="bulk-check" aria-label="Sélectionner <%= u.pseudo %>" style="width:20px;height:20px;vertical-align:middle;margin-right:6px"><% } %>
+          <a class="title" href="/joueur/<%= encodeURIComponent(u.pseudo) %>"><%= u.pseudo %></a> <%- fmt.pos(u.positions) %>
+          <% if (u.role === 'organizer') { %><span class="badge orga">Orga</span><% } %>
+          <% if (!u.active) { %><span class="badge off">Désactivé</span><% } %>
+          <% if (season && u.in_season) { %><span class="badge open">Saison ✓</span><% } %>
+          <% if (u.penalty_left > 0) { %><span class="badge full" title="Inscriptions restantes à priorité réduite">Priorité −<%= u.penalty_left %></span><% } %>
+          <br><small><%= u.name %> · <%= u.email %></small>
+          <% if (u.absences || u.lates) { %><br><small><%= u.absences %> absence<%= u.absences > 1 ? 's' : '' %> non prévenue<%= u.absences > 1 ? 's' : '' %> · <%= u.lates %> désistement<%= u.lates > 1 ? 's' : '' %> tardif<%= u.lates > 1 ? 's' : '' %></small><% } %>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <% if (season && !u.in_season && u.active) { %>
+            <form method="post" action="/orga/membres/<%= u.id %>/saison" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="filtre" value="<%= filtre %>"><button class="btn small">Inscrire à la saison</button></form>
+          <% } else if (season && u.in_season) { %>
+            <form method="post" action="/orga/membres/<%= u.id %>/saison" class="inline" data-confirm="Retirer <%= u.pseudo %> de la saison ? Ses inscriptions aux matchs à venir seront retirées et il n’apparaîtra plus au classement (ses stats passées sont conservées)."><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="filtre" value="<%= filtre %>"><button class="btn ghost small" name="action" value="remove">Retirer de la saison</button></form>
+          <% } %>
+          <% if (u.penalty_left > 0) { %>
+            <form method="post" action="/orga/membres/<%= u.id %>/penalite" class="inline" data-confirm="Rendre sa priorité normale à <%= u.pseudo %> ?"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost small">Lever la pénalité</button></form>
+          <% } %>
+          <% if (u.active) { %>
+            <form method="post" action="/orga/membres/<%= u.id %>/role" class="inline" data-confirm="<%= u.role === 'organizer' ? 'Retirer le rôle organisateur à ' + u.pseudo + ' ?' : 'Nommer ' + u.pseudo + ' organisateur ?' %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost small"><%= u.role === 'organizer' ? 'Retirer orga' : 'Nommer orga' %></button></form>
+            <form method="post" action="/orga/membres/<%= u.id %>/lien-mdp" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost small">Lien mot de passe</button></form>
+          <% } %>
+          <% if (u.id !== user.id) { %>
+            <form method="post" action="/orga/membres/<%= u.id %>/actif" class="inline" data-confirm="<%= u.active ? 'Désactiver le compte de ' + u.pseudo + ' ? Ses statistiques passées sont conservées, ses inscriptions à venir sont retirées.' : 'Réactiver le compte de ' + u.pseudo + ' ?' %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn <%= u.active ? 'ghost' : '' %> small" <%= u.active ? 'style=color:var(--red)' : '' %>><%= u.active ? 'Désactiver' : 'Réactiver' %></button></form>
+          <% } %>
+        </div>
+      </li>
+    <% }) %>
+  </ul>
+</div>
+<%- include('../partials/foot') %>

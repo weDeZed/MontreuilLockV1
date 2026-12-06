@@ -1,0 +1,40 @@
+<%- include('../partials/head') %>
+<%- include('../partials/orga-tabs', { active: 'stades' }) %>
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Ajouter un stade</h2>
+    <form method="post" action="/orga/stades">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label for="sn">Nom</label><input id="sn" type="text" name="name" required maxlength="80" placeholder="Stade Robert Barran"></div>
+      <div class="field"><label for="sa">Adresse</label><input id="sa" type="text" name="address" maxlength="200" placeholder="Rue, code postal, ville"><div class="hint">Sert au lien « Itinéraire » affiché aux joueurs.</div></div>
+      <div class="field"><label for="snotes">Infos pratiques</label><textarea id="snotes" name="notes" maxlength="500" placeholder="Accès, vestiaires, code du portail, crampons moulés uniquement…"></textarea></div>
+      <button class="btn lime">Ajouter</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Stades</h2>
+    <% if (!rows.length) { %><p class="empty">Aucun stade pour l’instant.</p><% } %>
+    <ul class="list-matches">
+      <% rows.forEach((s) => { %>
+        <li>
+          <div class="split">
+            <div><strong><%= s.name %></strong> <% if (!s.active) { %><span class="badge closed">Archivé</span><% } %><br>
+              <small><%= s.address || 'Adresse non renseignée' %> · <%= s.nb %> match<%= s.nb > 1 ? 's' : '' %></small></div>
+            <form method="post" action="/orga/stades/<%= s.id %>" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost small" name="action" value="toggle"><%= s.active ? 'Archiver' : 'Réactiver' %></button></form>
+          </div>
+          <details style="margin-top:6px"><summary><small>Modifier</small></summary>
+            <form method="post" action="/orga/stades/<%= s.id %>" style="margin-top:8px">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <div class="field"><input type="text" name="name" value="<%= s.name %>" required aria-label="Nom"></div>
+              <div class="field"><input type="text" name="address" value="<%= s.address %>" aria-label="Adresse" placeholder="Adresse"></div>
+              <div class="field"><textarea name="notes" aria-label="Infos pratiques" placeholder="Infos pratiques"><%= s.notes %></textarea></div>
+              <button class="btn small">Enregistrer</button>
+            </form>
+          </details>
+        </li>
+      <% }) %>
+    </ul>
+    <p class="hint">Un stade archivé n’est plus proposé à la création d’un match ; les matchs passés le conservent.</p>
+  </div>
+</div>
+<%- include('../partials/foot') %>

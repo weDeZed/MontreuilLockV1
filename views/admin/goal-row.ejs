@@ -1,0 +1,13 @@
+<div class="goal-row">
+  <input type="hidden" name="g_team" value="<%= k %>">
+  <select name="g_scorer" aria-label="Buteur">
+    <option value="" <%= scorer === '' ? 'selected' : '' %>>Buteur inconnu</option>
+    <% players.forEach((r) => { %><option value="<%= r.id %>" <%= String(scorer) === String(r.id) ? 'selected' : '' %>><%= r.pseudo %></option><% }) %>
+    <option value="csc" <%= scorer === 'csc' ? 'selected' : '' %>>CSC (but contre son camp adverse)</option>
+  </select>
+  <select name="g_assist" aria-label="Passeur">
+    <option value="">Sans passe</option>
+    <% players.forEach((r) => { %><option value="<%= r.id %>" <%= String(assist) === String(r.id) ? 'selected' : '' %>><%= r.pseudo %></option><% }) %>
+  </select>
+  <button type="button" class="btn ghost small" data-remove-goal aria-label="Supprimer ce but">✕</button>
+</div>

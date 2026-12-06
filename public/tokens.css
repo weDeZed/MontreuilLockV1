@@ -1,0 +1,56 @@
+/* ==========================================================================
+   Design tokens — direction « luxe nocturne » : noir profond, contraste fort,
+   une seule couleur d'accent discrète, typographie à rôles stricts.
+   Toutes les feuilles de style s'appuient sur ces variables.
+   ========================================================================== */
+:root {
+  color-scheme: dark;
+
+  /* ---- Couleurs ---- */
+  --c-black: #000000;
+  --c-bg: #0a0a0a;
+  --c-surface: #111111;
+  --c-surface-2: #171717;
+  --c-surface-3: #1f1f1f;
+  --c-line: rgba(255, 255, 255, .08);
+  --c-line-strong: rgba(255, 255, 255, .16);
+  --c-hover: rgba(255, 255, 255, .04);
+  --c-text: #ffffff;
+  --c-text-2: rgba(255, 255, 255, .6);   /* 7.4:1 sur noir */
+  --c-text-3: rgba(255, 255, 255, .45);  /* 4.6:1 : minimum AA pour du texte */
+  --c-text-deco: rgba(255, 255, 255, .35); /* décoratif uniquement (pas de texte utile) */
+  --c-script: #e8e8e8;
+  --c-accent: #2f5d46;                   /* vert pelouse désaturé : live, victoire, actif */
+  --c-accent-text: #8fc2a4;              /* version lisible sur noir (8.9:1) */
+  --c-accent-soft: rgba(47, 93, 70, .28);
+  --c-team-a: #9db4cf;                   /* équipes : tons froids / chauds très désaturés */
+  --c-team-b: #cfae8a;
+  --c-danger: #e0897f;
+  --c-warn: #d8b67c;
+
+  /* ---- Typographie ---- */
+  --f-display: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;  /* titres, navigation, logo */
+  --f-mono: "JetBrains Mono", "Space Mono", ui-monospace, monospace;      /* labels, boutons, slogans */
+  --f-script: "Mrs Saint Delafield", "Herr Von Muellerhoff", cursive;     /* un seul mot signature par page */
+  --f-body: "Inter", -apple-system, "Segoe UI", Roboto, Arial, sans-serif; /* tableaux, formulaires */
+  --t-mono-size: 12px;
+  --t-mono-track: .18em;
+  --t-display-track: .01em;
+
+  /* ---- Espacements ---- */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px; --s-9: 96px;
+  --page-x: clamp(16px, 4vw, 48px);
+  --header-h: 72px;
+
+  /* ---- Rayons ---- */
+  --r-sm: 10px; --r-md: 16px; --r-lg: 20px; --r-pill: 999px;
+
+  /* ---- Images (libres de droits Unsplash, en attendant les vraies photos du club) ---- */
+  --img-hero: url("https://images.unsplash.com/photo-1706675780107-7c43cc487928?auto=format&fit=crop&w=2400&q=70");
+  --img-night: url("https://images.unsplash.com/photo-1762013315117-1c8005ad2b41?auto=format&fit=crop&w=1600&q=70");
+  --img-crowd: url("https://images.unsplash.com/photo-1629217855633-79a6925d6c47?auto=format&fit=crop&w=1600&q=70");
+
+  /* ---- Mouvement ---- */
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --d-fast: 200ms; --d-base: 300ms; --d-slow: 600ms; --d-reveal: 800ms;
+}

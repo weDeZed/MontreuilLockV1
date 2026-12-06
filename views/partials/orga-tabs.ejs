@@ -1,0 +1,6 @@
+<h1>Espace organisateur</h1>
+<div class="tabs">
+  <% [['matchs', '/orga', 'Matchs'], ['membres', '/orga/membres', 'Membres'], ['stades', '/orga/stades', 'Stades'], ['saisons', '/orga/saisons', 'Saisons & réglages'], ['badges', '/orga/badges', 'Badges'], ['journal', '/orga/journal', 'Journal']].forEach(([k, href, label]) => { %>
+    <a class="<%= active === k ? 'on' : '' %>" href="<%= href %>"><%= label %></a>
+  <% }) %>
+</div>

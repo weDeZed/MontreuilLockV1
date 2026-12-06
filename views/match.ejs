@@ -1,0 +1,131 @@
+<%- include('partials/head') %>
+<%
+  const max = core.MAX_PLAYERS;
+  const count = regs.retained.length;
+  const played = core.isPlayed(m);
+  const soon = m.opens_at && m.opens_at > Date.now() && !m.reg_closed && !played && !m.cancelled;
+  const loginUrl = '/connexion?next=' + encodeURIComponent('/m/' + m.slug);
+  const retainedMe = me && me.position <= max;
+%>
+<section class="hero <%= m.cancelled ? 'cancelled' : '' %>">
+  <div class="kicker"><%= season.name %> <span class="badge <%= state.key %>"><%= state.label %></span></div>
+  <h1><%= fmt.dateLong(m.date).replace(/^./, (c) => c.toUpperCase()) %> · <%= fmt.timeFr(m.time) %></h1>
+  <div class="meta">
+    <span><strong><%= place.name %></strong><% if (place.address) { %> · <%= place.address %><% } %></span>
+    <% if (place.maps) { %><a href="<%= place.maps %>" target="_blank" rel="noopener">Itinéraire ↗</a><% } %>
+  </div>
+
+  <% if (m.cancelled) { %>
+    <div class="status">Match annulé<% if (m.cancel_reason) { %> : <strong><%= m.cancel_reason %></strong><% } %></div>
+  <% } else if (played) { %>
+    <div class="status">Score final : <strong>A <%= m.score_a %> – <%= m.score_b %> B</strong></div>
+  <% } else if (m.ended_at) { %>
+    <div class="status">Match terminé : le score et le vote MVP arrivent bientôt.</div>
+  <% } else { %>
+    <div class="cta">
+    <% if (!user) { %>
+      <% if (soon) { %>
+        <button class="btn lime xl block" disabled>Je participe</button>
+        <div class="status" style="font-weight:600"><a href="<%= loginUrl %>">Connecte-toi dès maintenant</a> pour être prêt à l’ouverture.</div>
+      <% } else if (regOpen) { %>
+        <a class="btn lime xl block" href="<%= loginUrl %>">Je participe</a>
+        <div class="status" style="font-weight:600">Connecte-toi ou crée ton compte : tu reviendras ici.</div>
+      <% } %>
+    <% } else if (me) { %>
+      <% if (retainedMe) { %>
+        <div class="status" id="moi">Tu es <strong>retenu</strong> — n°<%= me.position %>/<%= max %><% if (m.teams_published && me.team) { %> · <span class="pill-<%= me.team.toLowerCase() %>">Équipe <%= me.team %></span><% } %></div>
+      <% } else { %>
+        <div class="status" id="moi">Liste d’attente : <strong>position <%= me.position - max %></strong>. Tu passes automatiquement si quelqu’un se désiste.</div>
+      <% } %>
+      <% if (me.penalized) { %><div class="status" style="font-weight:600">Inscription à priorité réduite (absence ou désistement tardif récent).</div><% } %>
+      <% if (withdraw.ok) { %>
+        <form method="post" action="/m/<%= m.slug %>/desister" style="margin-top:10px"
+          data-confirm="<%= withdraw.late && retainedMe ? 'Les inscriptions sont closes : ce désistement tardif réduira ta priorité pour tes prochaines inscriptions. Confirmer ?' : 'Te désister de ce match ?' %>">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="btn ghost block">Me désister</button>
+        </form>
+        <% if (withdraw.late && retainedMe) { %><div class="status" style="font-weight:600;font-size:.85rem">Désistement possible jusqu’au <%= fmt.dateTimeFr(cutoff) %>, avec perte de priorité.</div><% } %>
+      <% } else { %>
+        <div class="status" style="font-weight:600;font-size:.85rem">Empêché ? Préviens un organisateur sur Discord.</div>
+      <% } %>
+    <% } else if (!seasonIsCurrent) { %>
+      <div class="status">Ce match appartient à une saison terminée.</div>
+    <% } else if (!member) { %>
+      <button class="btn lime xl block" disabled>Je participe</button>
+      <div class="status">Tu n’es pas encore inscrit à la saison « <%= season.name %> ». Un organisateur doit valider ton inscription : contacte-les sur Discord.</div>
+    <% } else if (soon) { %>
+      <button class="btn lime xl block" disabled>Je participe</button>
+    <% } else if (regOpen) { %>
+      <form method="post" action="/m/<%= m.slug %>/participer" data-once>
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn lime xl block"><%= count >= max ? 'M’inscrire en liste d’attente' : 'Je participe' %></button>
+      </form>
+      <% if (penaltyLeft > 0) { %><div class="status" style="font-weight:600;font-size:.88rem">Priorité réduite pour encore <%= penaltyLeft %> inscription<%= penaltyLeft > 1 ? 's' : '' %> : tu passes après les inscrits sans pénalité.</div><% } %>
+    <% } else { %>
+      <div class="status">Les inscriptions sont closes.</div>
+    <% } %>
+    </div>
+
+    <% if (soon) { %>
+      <div class="status">Ouverture <%= fmt.dateTimeFr(m.opens_at) %><br><span class="countdown" data-until="<%= m.opens_at %>">--:--:--</span></div>
+    <% } else if (!m.reg_closed) { %>
+      <div class="spots">
+        <div class="bar"><i style="width:<%= Math.min(100, Math.round(count / max * 100)) %>%"></i></div>
+        <span><%= count >= max ? 'Complet' : (max - count) + ' place' + (max - count > 1 ? 's' : '') + ' restante' + (max - count > 1 ? 's' : '') %><%= regs.waitlist.length ? ' · ' + regs.waitlist.length + ' en attente' : '' %></span>
+      </div>
+    <% } %>
+  <% } %>
+</section>
+
+<% if (m.message || place.notes) { %>
+  <div class="card">
+    <% if (m.message) { %><p class="msg" style="margin:0"><%= m.message %></p><% } %>
+    <% if (place.notes) { %><p class="msg muted" style="margin:<%= m.message ? '10px' : '0' %> 0 0"><small><span class="mono" style="margin-right:8px">Info</span><%= place.notes %></small></p><% } %>
+  </div>
+<% } %>
+
+<% if (played && summary) { %>
+  <div class="card">
+    <h2>Résultat</h2>
+    <%- include('partials/result', { m, s: summary }) %>
+    <% if (m.vote_status === 'open') { %><a class="btn lime block" style="margin-top:12px" href="/v/<%= m.vote_slug %>">Voter pour les MVP</a><% } %>
+    <% if (m.vote_status === 'closed') { %><p style="margin:10px 0 0"><a href="/v/<%= m.vote_slug %>">Voir les résultats du vote</a></p><% } %>
+  </div>
+<% } %>
+
+<% if (summary && summary.teams.all.length && (m.teams_published || played)) { %>
+  <div class="card">
+    <h2>Compositions</h2>
+    <% if (summary.teams.all.some((r) => r.slot !== null && r.slot !== undefined)) { %>
+      <%- include('partials/pitches', { t: summary.teams, m, meId: user ? user.id : null, played }) %>
+    <% } else { %>
+      <%- include('partials/teams', { t: summary.teams, meId: user ? user.id : null, played }) %>
+    <% } %>
+  </div>
+<% } %>
+
+<% if (!played && !m.cancelled) { %>
+<div class="card">
+  <div class="card-head"><h2>Retenus</h2><span class="badge"><%= count %>/<%= max %></span></div>
+  <% if (!count) { %><p class="empty">Personne pour l’instant. Sois le premier !</p><% } %>
+  <ol class="plist cols">
+    <% regs.retained.forEach((r) => { %>
+      <li class="<%= user && r.user_id === user.id ? 'me' : '' %>"><span class="n"><%= r.position %></span><%- fmt.plink(r) %> <%- fmt.pos(r.positions) %></li>
+    <% }) %>
+  </ol>
+</div>
+
+<% if (regs.waitlist.length) { %>
+<div class="card">
+  <div class="card-head"><h2>Liste d’attente</h2><span class="badge"><%= regs.waitlist.length %></span></div>
+  <ol class="plist">
+    <% regs.waitlist.forEach((r) => { %>
+      <li class="<%= user && r.user_id === user.id ? 'me' : '' %>"><span class="n"><%= r.waitPos %></span><%- fmt.plink(r) %><% if (r.penalized) { %><span class="r"><span class="badge full" title="Absence ou désistement tardif récent">priorité réduite</span></span><% } %></li>
+    <% }) %>
+  </ol>
+</div>
+<% } %>
+<% } %>
+
+<% if (isOrga) { %><p style="text-align:center"><a class="btn ghost small" href="/orga/matchs/<%= m.id %>">Gérer ce match</a></p><% } %>
+<%- include('partials/foot') %>

@@ -1,0 +1,22 @@
+<%- include('partials/head') %>
+<div class="auth">
+  <% if (next.startsWith('/m/')) { %><div class="alert warn">Connecte-toi pour t’inscrire au match. Tu reviendras directement sur la page du match.</div><% } %>
+  <% if (next.startsWith('/v/')) { %><div class="alert warn">Connecte-toi pour voter. Tu reviendras directement sur la page du vote.</div><% } %>
+  <div class="card">
+    <h1>Connexion</h1>
+    <% if (error) { %><div class="alert err"><%= error %></div><% } %>
+    <form method="post" action="/connexion">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input type="hidden" name="next" value="<%= next %>">
+      <div class="field"><label for="email">E-mail ou pseudo</label><input id="email" name="email" type="text" autocomplete="username" required value="<%= email %>"></div>
+      <div class="field"><label for="password">Mot de passe</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="btn block">Se connecter</button>
+    </form>
+    <p style="margin-top:12px"><a href="/mot-de-passe-oublie">Mot de passe oublié ?</a></p>
+  </div>
+  <div class="card" style="text-align:center">
+    <p><strong>Pas encore de compte ?</strong></p>
+    <a class="btn lime block" href="/inscription?next=<%= encodeURIComponent(next) %>">Créer mon compte</a>
+  </div>
+</div>
+<%- include('partials/foot') %>

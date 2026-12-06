@@ -1,0 +1,60 @@
+<%- include('partials/head') %>
+<section class="hero">
+  <div class="kicker">Vote MVP</div>
+  <h1>Match du <%= fmt.dateShort(m.date) %></h1>
+  <div class="meta"><span>Score : A <%= m.score_a %> – <%= m.score_b %> B</span><span><a href="/m/<%= m.slug %>">Voir le match</a></span></div>
+</section>
+
+<% if (status === 'closed') { %>
+  <% cats.forEach((c) => { const res = results[c.key]; const total = res.reduce((s, r) => s + r.votes, 0) || 1; const w = winners[c.key]; %>
+    <div class="card">
+      <div class="card-head"><h2><%= c.label %></h2><% if (w) { %><span class="mvp-chip"><%= w.pseudo %></span><% } %></div>
+      <% res.forEach((r) => { %>
+        <div class="result-bar <%= w && w.id === r.user_id ? 'win' : '' %>">
+          <strong><%= r.pseudo %></strong><span><%= r.votes %> voix</span>
+          <div class="track"><i style="width:<%= Math.round(r.votes / total * 100) %>%"></i></div>
+        </div>
+      <% }) %>
+      <% if (!w) { %><p class="muted">Égalité en cours de départage par les organisateurs.</p><% } %>
+    </div>
+  <% }) %>
+<% } else if (!user) { %>
+  <div class="card" style="text-align:center">
+    <p>Connecte-toi pour voter. Seuls les joueurs du match peuvent voter.</p>
+    <a class="btn lime block" href="/connexion?next=<%= encodeURIComponent('/v/' + m.vote_slug) %>">Se connecter</a>
+  </div>
+<% } else if (!played) { %>
+  <div class="card" style="text-align:center">
+    <h2>Tu n’as pas joué ce match</h2>
+    <p class="muted">Seuls les 22 joueurs qui ont participé à ce match peuvent voter. Les résultats seront visibles après la clôture.</p>
+  </div>
+<% } else if (myVotes.mvp && myVotes.dmvp) { %>
+  <div class="card" style="text-align:center">
+    <h2>Tu as déjà voté</h2>
+    <p class="muted">Merci ! Les résultats seront visibles dès que les organisateurs auront clôturé le vote.</p>
+  </div>
+<% } else { %>
+  <form method="post" data-once>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% cats.forEach((c) => { %>
+      <div class="card">
+        <h2><%= c.label %></h2>
+        <% if (myVotes[c.key]) { %>
+          <p class="muted">Vote déjà enregistré pour cette catégorie.</p>
+        <% } else { %>
+          <div class="cands">
+            <% cands[c.key].forEach((p) => { %>
+              <div class="cand">
+                <input type="radio" name="<%= c.key %>" id="<%= c.key %>_<%= p.user_id %>" value="<%= p.user_id %>">
+                <label for="<%= c.key %>_<%= p.user_id %>"><% if (p.team) { %><span class="pill-<%= p.team.toLowerCase() %>"><%= p.team %></span><% } %> <%= p.pseudo %></label>
+              </div>
+            <% }) %>
+          </div>
+        <% } %>
+      </div>
+    <% }) %>
+    <button class="btn lime xl block">Valider mon vote</button>
+    <p class="hint" style="text-align:center">Un vote par catégorie, non modifiable une fois validé.</p>
+  </form>
+<% } %>
+<%- include('partials/foot') %>

@@ -1,0 +1,28 @@
+<%# Compositions sur terrain (lecture seule). Attend : t (core.teams), m, meId (optionnel), played (optionnel) %>
+<% const me = typeof meId !== 'undefined' ? meId : null; const isPlayedMatch = typeof played !== 'undefined' && played;
+   const ini = (n) => { const p = String(n).trim().split(/[\s_.\-]+/).filter(Boolean); if (p.length === 1 && p[0].length <= 3) return p[0].toUpperCase(); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : (p[0] || '').slice(1, 2))).toUpperCase(); }; %>
+<div class="pitches">
+  <% ['A', 'B'].forEach((k) => { const f = k === 'A' ? m.formation_a : m.formation_b; const bench = t[k].filter((r) => r.slot === null || r.slot === undefined); %>
+  <div class="pitch-team <%= k %>">
+    <h3><span>Équipe <%= k %></span><small class="muted"><%= f === core.FREE ? 'Placement libre' : f %> · <%= t[k].filter((r) => r.present).length %> joueurs</small></h3>
+    <div class="pitch ro">
+      <%- include('pitch-lines') %>
+      <% const free = f === core.FREE; const base = core.formationSlots(f);
+         const spots = free
+           ? t[k].filter((r) => r.slot !== null && r.slot !== undefined).map((r) => ({ slot: r.slot, type: '', x: r.pos_x ?? base[r.slot].x, y: r.pos_y ?? base[r.slot].y }))
+           : base;
+         spots.forEach((s) => { const r = t[k].find((x) => x.slot === s.slot); %>
+        <div class="slot<%= r ? ' filled' : '' %>" style="left:<%= s.x %>%;top:<%= s.y %>%">
+          <% if (r) { %>
+            <<%= r.user_id ? 'a' : 'span' %> class="token t<%= k %><%= isPlayedMatch && !r.present ? ' absent' : '' %><%= me && me === r.user_id ? ' sel' : '' %>"<% if (r.user_id) { %> href="/joueur/<%= encodeURIComponent(r.pseudo) %>"<% } %> title="<%= r.pseudo %>">
+              <span class="token-dot"><%= ini(r.pseudo) %></span><span class="token-name"><%= r.pseudo %></span>
+            </<%= r.user_id ? 'a' : 'span' %>>
+          <% } else { %><span class="slot-empty"><%= s.type %></span><% } %>
+        </div>
+      <% }) %>
+    </div>
+    <% if (bench.length) { %><p class="hint" style="margin:8px 0 0">Remplaçants : <%= bench.map((r) => r.pseudo + (isPlayedMatch && !r.present ? ' (absent)' : '')).join(', ') %></p><% } %>
+    <% if (t.gk[k].length) { %><p class="hint" style="margin:4px 0 0">Gardiens : <%= t.gk[k].map((r, i) => (i + 1) + '. ' + r.pseudo).join(', ') %></p><% } %>
+  </div>
+  <% }) %>
+</div>

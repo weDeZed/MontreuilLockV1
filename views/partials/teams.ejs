@@ -1,0 +1,18 @@
+<%# Compositions. Attend : t (core.teams), meId (optionnel), played (optionnel) %>
+<% const me = typeof meId !== 'undefined' ? meId : null; const isPlayedMatch = typeof played !== 'undefined' && played; %>
+<div class="teams">
+  <% ['A', 'B'].forEach((k) => { %>
+  <div class="team <%= k %>">
+    <h3><span>Équipe <%= k %></span><small><%= t[k].filter((r) => r.present).length %></small></h3>
+    <ul>
+      <% t[k].forEach((r) => { %>
+        <li class="<%= isPlayedMatch && !r.present ? 'absent' : '' %>"><%- fmt.plink(r) %><%= me && me === r.user_id ? ' (toi)' : '' %> <%- fmt.pos(r.positions) %><%= isPlayedMatch && !r.present ? ' · absent' : '' %><%= r.replacement ? ' · remplaçant' : '' %></li>
+      <% }) %>
+      <% if (!t[k].length) { %><li class="muted">—</li><% } %>
+    </ul>
+    <% if (t.gk[k].length) { %>
+      <div class="gk"><b>Ordre des gardiens</b><ol><% t.gk[k].forEach((r) => { %><li><%= r.pseudo %></li><% }) %></ol></div>
+    <% } %>
+  </div>
+  <% }) %>
+</div>

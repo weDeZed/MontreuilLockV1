@@ -1,0 +1,75 @@
+<%- include('partials/head') %>
+<%
+  const q = (k) => {
+    const params = new URLSearchParams();
+    if (season && !season.is_current) params.set('saison', season.id);
+    if (k !== 'points') params.set('tri', k);
+    if (sort === k && dir === 'desc') params.set('ordre', 'asc');
+    const s = params.toString();
+    return '/classement' + (s ? '?' + s : '');
+  };
+  const cols = ['points', 'played', 'wins', 'goals', 'assists', 'mvp', 'dmvp', 'ppm'];
+  const podiumRows = sort === 'points' && dir === 'desc' ? rows.filter((r) => r.played > 0).slice(0, 3) : [];
+%>
+<div class="split" style="margin-bottom:12px">
+  <h1 style="margin:0">Classement</h1>
+  <% if (seasons.length > 1) { %>
+  <form method="get" action="/classement">
+    <select name="saison" onchange="this.form.submit()" aria-label="Saison">
+      <% seasons.forEach((s) => { %><option value="<%= s.id %>" <%= season && s.id === season.id ? 'selected' : '' %>><%= s.name %><%= s.is_current ? ' (en cours)' : '' %></option><% }) %>
+    </select>
+  </form>
+  <% } %>
+</div>
+<% if (!season) { %>
+  <div class="card empty">Aucune saison pour le moment.</div>
+<% } else { %>
+  <div class="split" style="margin:-4px 0 12px">
+    <p class="muted" style="margin:0"><%= season.name %> · <%= season.is_current ? 'en cours' : 'classement final' %></p>
+    <a class="btn ghost small" href="/saisons/<%= season.id %>/bilan"><%= season.is_current ? 'Bilan provisoire' : 'Bilan et trophées' %></a>
+  </div>
+
+  <% if (podiumRows.length === 3) { %>
+  <div class="card">
+    <div class="podium">
+      <% [podiumRows[1], podiumRows[0], podiumRows[2]].forEach((r, i) => { const place = [2, 1, 3][i]; %>
+        <a class="p p<%= place %>" href="/joueur/<%= encodeURIComponent(r.pseudo) %>">
+          
+          <div class="who"><%= r.pseudo %></div>
+          <div class="pts"><%= r.points %> pts</div>
+          <div class="step"><%= place %></div>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+  <% } %>
+
+  <div class="card">
+    <% if (sort === 'ppm') { %><div class="alert warn" style="margin-bottom:10px">Tri par points par match : joueurs avec au moins <%= threshold %> match<%= threshold > 1 ? 's' : '' %> joué<%= threshold > 1 ? 's' : '' %>.</div><% } %>
+    <% if (!rows.length) { %>
+      <p class="empty">Aucun joueur à afficher.</p>
+    <% } else { %>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th class="rk">#</th><th class="l">Joueur</th>
+          <% cols.forEach((k) => { %><th class="<%= sort === k ? 'on' : '' %> <%= sort === k && dir === 'asc' ? 'asc' : '' %>" title="<%= SORTS[k].full %>"><a href="<%= q(k) %>"><%= SORTS[k].label %></a></th><% }) %>
+        </tr></thead>
+        <tbody>
+          <% rows.forEach((r, i) => { const pos = sort === 'points' && dir === 'desc' ? r.rank : i + 1; const medal = sort === 'points' && dir === 'desc' && r.played > 0 && pos <= 3; %>
+          <tr class="<%= medal ? 'top' + pos : '' %> <%= r.active ? '' : 'inactive' %>">
+            <td class="rk"><% if (medal) { %><span class="medal m<%= pos %>"><%= pos %></span><% } else { %><%= pos %><% } %></td>
+            <td class="l player"><a href="/joueur/<%= encodeURIComponent(r.pseudo) %>"><%= r.pseudo %></a></td>
+            <td class="pts"><%= r.points %></td>
+            <td><%= r.played %></td><td><%= r.wins %></td><td><%= r.goals %></td><td><%= r.assists %></td><td><%= r.mvp %></td><td><%= r.dmvp %></td>
+            <td><%= fmt.num(r.ppm) %></td>
+          </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+    <% } %>
+    <p class="hint" style="margin-top:10px">Seuls les matchs à 11 contre 11 comptent, et uniquement pour les joueurs présents. MJ matchs joués · V victoires · B buts · PD passes décisives · Pts/M points par match. Barème : victoire 1, but 2, passe 1, MVP 3, MVP défensif 3. Touche un en-tête pour trier.</p>
+  </div>
+<% } %>
+<%- include('partials/foot') %>

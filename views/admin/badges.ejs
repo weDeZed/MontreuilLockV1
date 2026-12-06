@@ -1,0 +1,28 @@
+<%- include('../partials/head') %>
+<%- include('../partials/orga-tabs', { active: 'badges' }) %>
+<% const total = catalog.reduce((n, g) => n + g.badges.length, 0); const active = catalog.length ? catalog[0].active : 0; %>
+<p class="muted" style="margin-top:-4px"><%= total %> badges existent sur le site. Ils se débloquent automatiquement après chaque feuille de match, vote MVP et fin de saison, et s’affichent à côté du pseudo sur la fiche joueur (jamais dans les listes d’inscrits).</p>
+
+<% catalog.forEach((g) => { %>
+<div class="card">
+  <h2><%= g.group %></h2>
+  <ul class="badge-cat">
+    <% g.badges.forEach((b) => { const pct = active ? Math.round(b.holders.length / active * 100) : 0; %>
+      <li>
+        <span class="ic"><%= b.mark %></span>
+        <div class="bc-main">
+          <div class="split"><strong><%= b.label %></strong><span class="badge <%= b.holders.length ? 'open' : '' %>"><%= b.holders.length %> joueur<%= b.holders.length > 1 ? 's' : '' %></span></div>
+          <small class="muted"><%= b.desc %></small>
+          <div class="bc-bar"><span style="width:<%= pct %>%"></span></div>
+          <% if (b.holders.length) { %>
+            <details><summary><small><%= pct %> % des membres actifs · voir qui l’a</small></summary>
+              <p class="bc-holders"><% b.holders.forEach((h, i) => { %><%= i ? ' · ' : '' %><a href="/joueur/<%= encodeURIComponent(h.pseudo) %>"><%= h.pseudo %></a> <small class="muted"><%= fmt.dateShort(new Date(h.earned_at).toISOString().slice(0, 10)) %></small><% }) %></p>
+            </details>
+          <% } else { %><small class="muted">Personne ne l’a encore débloqué.</small><% } %>
+        </div>
+      </li>
+    <% }) %>
+  </ul>
+</div>
+<% }) %>
+<%- include('../partials/foot') %>

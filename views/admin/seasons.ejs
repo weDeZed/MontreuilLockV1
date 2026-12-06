@@ -1,0 +1,65 @@
+<%- include('../partials/head') %>
+<%- include('../partials/orga-tabs', { active: 'saisons' }) %>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Nouvelle saison</h2>
+    <% if (current) { %><div class="alert warn">Créer une saison termine « <%= current.name %> » : son classement final reste consultable et le classement repart de zéro.</div><% } %>
+    <form method="post" action="/orga/saisons" <%- current ? 'data-confirm="Terminer « ' + fmt.esc(current.name) + ' » et créer la nouvelle saison ?"' : '' %>>
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label for="sn">Nom</label><input id="sn" type="text" name="name" required maxlength="60" placeholder="Saison 2026-2027"></div>
+      <div class="row2">
+        <div class="field"><label for="sd">Début</label><input id="sd" type="date" name="start_date" required></div>
+        <div class="field"><label for="se">Fin</label><input id="se" type="date" name="end_date" required></div>
+      </div>
+      <% if (seasons.length) { %>
+        <div class="field"><label class="check"><input type="checkbox" name="carry_over" value="1" checked> Réinscrire d’office les joueurs de la saison précédente</label>
+          <div class="hint">Sinon, inscris-les un par un ou en groupe depuis Membres → Hors saison.</div></div>
+      <% } %>
+      <button class="btn lime">Créer la saison</button>
+    </form>
+  </div>
+  <div class="card anchor" id="reglages">
+    <h2>Réglages</h2>
+    <form method="post" action="/orga/reglages">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label for="th">Matchs minimum pour le tri « points par match »</label><input id="th" type="number" name="ppm_threshold" min="0" max="50" value="<%= settings.ppm %>" required></div>
+      <div class="field"><label for="pa">Absence non prévenue : nombre d’inscriptions à priorité réduite</label><input id="pa" type="number" name="penalty_absence" min="0" max="20" value="<%= settings.absence %>" required></div>
+      <div class="field"><label for="pl">Désistement après la clôture : nombre d’inscriptions à priorité réduite</label><input id="pl" type="number" name="penalty_late" min="0" max="20" value="<%= settings.late %>" required></div>
+      <div class="field"><label for="co">Désistement tardif possible jusqu’au jour du match à</label>
+        <select id="co" name="late_cutoff_hour"><% for (let h = 0; h < 24; h++) { %><option value="<%= h %>" <%= settings.cutoff === h ? 'selected' : '' %>><%= h %>h00</option><% } %></select>
+        <div class="hint">Au plus tard à l’heure du coup d’envoi. Après, le joueur doit prévenir un organisateur sur Discord.</div>
+      </div>
+      <p class="hint">Priorité réduite : le joueur passe derrière tous les inscrits sans pénalité, quelle que soit son heure d’inscription.</p>
+      <button class="btn">Enregistrer</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Saisons</h2>
+  <% if (!seasons.length) { %><p class="empty">Aucune saison.</p><% } %>
+  <ul class="list-matches">
+    <% seasons.forEach((s) => { %>
+      <li>
+        <div class="split">
+          <div><strong><%= s.name %></strong> <% if (s.is_current) { %><span class="badge open">En cours</span><% } %><br>
+            <small><%= fmt.dateShort(s.start_date) %> → <%= fmt.dateShort(s.end_date) %> · <%= s.nb_matches %> match<%= s.nb_matches > 1 ? 's' : '' %> · <%= s.nb_members %> joueur<%= s.nb_members > 1 ? 's' : '' %></small></div>
+          <div class="btn-row">
+            <a class="btn ghost small" href="/saisons/<%= s.id %>/bilan">Bilan</a>
+            <% if (s.is_current) { %><form method="post" action="/orga/saisons/<%= s.id %>/terminer" class="inline" data-confirm="Terminer cette saison ? Il n’y aura plus de saison en cours et les trophées seront attribués."><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost small">Terminer</button></form><% } %>
+          </div>
+        </div>
+        <details style="margin-top:6px"><summary><small>Modifier</small></summary>
+          <form method="post" action="/orga/saisons/<%= s.id %>/modifier" style="margin-top:8px">
+            <input type="hidden" name="_csrf" value="<%= csrf %>">
+            <div class="field"><input type="text" name="name" value="<%= s.name %>" required aria-label="Nom"></div>
+            <div class="row2"><div class="field"><input type="date" name="start_date" value="<%= s.start_date %>" required aria-label="Début"></div><div class="field"><input type="date" name="end_date" value="<%= s.end_date %>" required aria-label="Fin"></div></div>
+            <button class="btn small">Enregistrer</button>
+          </form>
+        </details>
+      </li>
+    <% }) %>
+  </ul>
+</div>
+<%- include('../partials/foot') %>

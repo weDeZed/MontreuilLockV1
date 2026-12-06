@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="server-time" content="<%= Date.now() %>">
+<title><%= title %> · Montreuil Lock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Mrs+Saint+Delafield&display=swap">
+<link rel="stylesheet" href="/tokens.css?v=2">
+<link rel="stylesheet" href="/style.css?v=11">
+<link rel="stylesheet" href="/theme.css?v=10">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='black'/><circle cx='50' cy='50' r='30' fill='none' stroke='white' stroke-width='5'/></svg>">
+</head>
+<% const heroHdr = typeof heroPage !== 'undefined' && heroPage;
+   const navItems = [['/', 'Accueil', path === '/'], ['/classement', 'Classement', path.startsWith('/classement')], ['/historique', 'Historique', path.startsWith('/historique')]];
+   if (isOrga) navItems.push(['/orga', 'Organisation', path.startsWith('/orga')]); %>
+<body class="<%= heroHdr ? 'hero-page' : '' %>">
+
+<header class="hdr <%= heroHdr ? 'overlay' : 'solid' %>" id="hdr">
+  <div class="hdr-in">
+    <button class="hdr-menu" type="button" aria-expanded="false" aria-controls="menu"><span class="burger" aria-hidden="true"><i></i><i></i></span><span class="lbl">Menu</span></button>
+    <a class="hdr-brand" href="/">Montreuil Lock</a>
+    <nav class="hdr-nav" aria-label="Navigation principale">
+      <% navItems.forEach(([href, label, on]) => { %><a href="<%= href %>" class="<%= on ? 'on' : '' %>"><%= label %></a><% }) %>
+    </nav>
+    <div class="hdr-right">
+      <% if (user) { %>
+        <a class="hdr-link" href="/compte" title="Mon compte"><span class="lbl">Mon compte</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>
+      <% } else { %>
+        <a class="hdr-link" href="/connexion?next=<%= encodeURIComponent(path) %>"><span class="lbl">Connexion</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></a>
+      <% } %>
+    </div>
+  </div>
+</header>
+<div class="menu" id="menu" role="dialog" aria-label="Menu">
+  <ol>
+    <% navItems.forEach(([href, label, on]) => { %><li><a href="<%= href %>" class="<%= on ? 'on' : '' %>"><%= label %></a></li><% }) %>
+    <li><a href="<%= user ? '/compte' : '/connexion?next=' + encodeURIComponent(path) %>" class="<%= path.startsWith('/compte') ? 'on' : '' %>"><%= user ? 'Mon compte' : 'Connexion' %></a></li>
+  </ol>
+  <div class="menu-foot">
+    <span>Montreuil Lock · Saison en cours</span>
+    <% if (user) { %><form method="post" action="/deconnexion" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button>Déconnexion</button></form><% } else { %><a href="/inscription">Créer un compte</a><% } %>
+  </div>
+</div>
+<main class="wrap<%= typeof wide !== 'undefined' && wide ? ' wide' : '' %>">
+<% if (flash) { %><div class="alert ok" role="status"><%= flash %></div><% } %>
+<% if (flashErr) { %><div class="alert err" role="alert"><%= flashErr %></div><% } %>

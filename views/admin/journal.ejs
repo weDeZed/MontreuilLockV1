@@ -1,0 +1,20 @@
+<%- include('../partials/head') %>
+<%- include('../partials/orga-tabs', { active: 'journal' }) %>
+<div class="card">
+  <div class="card-head"><h2>Journal des actions</h2><% if (matchId) { %><a href="/orga/journal"><small>Tout afficher</small></a><% } %></div>
+  <% if (!rows.length) { %><p class="empty">Aucune action enregistrée.</p><% } %>
+  <ul class="log">
+    <% rows.forEach((a) => { %>
+      <li>
+        <span class="when"><%= new Date(a.created_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) %></span>
+        <span><b><%= a.actor || 'Système' %></b> · <%= a.action %>
+          <% if (a.match_id && a.m_date && !matchId) { %> <a href="/orga/journal?match=<%= a.match_id %>"><small>(match du <%= fmt.dateShort(a.m_date) %>)</small></a><% } %></span>
+      </li>
+    <% }) %>
+  </ul>
+  <div class="btn-row" style="margin-top:10px">
+    <% if (page > 1) { %><a class="btn ghost small" href="?<%= matchId ? 'match=' + matchId + '&' : '' %>page=<%= page - 1 %>">← Plus récent</a><% } %>
+    <% if (more) { %><a class="btn ghost small" href="?<%= matchId ? 'match=' + matchId + '&' : '' %>page=<%= page + 1 %>">Plus ancien →</a><% } %>
+  </div>
+</div>
+<%- include('../partials/foot') %>

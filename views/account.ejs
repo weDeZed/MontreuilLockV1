@@ -1,0 +1,102 @@
+<%- include('partials/head') %>
+<div class="split" style="margin-bottom:12px">
+  <div><h1 style="margin:0" class="name-line"><%= user.pseudo %><%- include('partials/featured-badges', { featured }) %></h1><span class="muted"><%= user.name %></span><% if (isOrga) { %> <span class="badge orga">Organisateur</span><% } %></div>
+  <a class="btn ghost small" href="/joueur/<%= encodeURIComponent(user.pseudo) %>">Ma fiche joueur</a>
+</div>
+
+<% if (season) { %>
+  <div class="card split">
+    <div><strong><%= season.name %></strong><br><small><%= member ? 'Tu es inscrit à cette saison ✓' : 'Pas encore inscrit : un organisateur doit valider ton inscription (contacte-les sur Discord).' %></small></div>
+  </div>
+<% } %>
+
+<% if (user.penalty_left > 0 || incidents.length) { %>
+<div class="card <%= user.penalty_left > 0 ? 'ring-amber' : '' %>">
+  <h2>Priorité d’inscription</h2>
+  <% if (user.penalty_left > 0) { %>
+    <div class="alert warn">Priorité réduite pour tes <%= user.penalty_left %> prochaine<%= user.penalty_left > 1 ? 's' : '' %> inscription<%= user.penalty_left > 1 ? 's' : '' %> : tu passes après les joueurs sans pénalité.</div>
+  <% } else { %><p class="muted">Aucune pénalité en cours.</p><% } %>
+  <ul class="list-matches">
+    <% incidents.forEach((i) => { %><li class="split"><span><%= i.type === 'absence' ? 'Absence non prévenue' : 'Désistement tardif' %> · <a href="/m/<%= i.slug %>"><%= fmt.dateShort(i.date) %></a></span><small>−<%= i.penalty %> priorité</small></li><% }) %>
+  </ul>
+  <p class="hint">Une absence non prévenue coûte <%= core.penaltyAbsence() %> inscription<%= core.penaltyAbsence() > 1 ? 's' : '' %> à priorité réduite, un désistement après la clôture <%= core.penaltyLate() %>.</p>
+</div>
+<% } %>
+
+<% if (pendingVotes.length) { %>
+<div class="card ring">
+  <h2>Mes votes en attente</h2>
+  <ul class="list-matches">
+    <% pendingVotes.forEach((m) => { %><li class="split"><span>Match du <%= fmt.dateShort(m.date) %></span><a class="btn lime small" href="/v/<%= m.vote_slug %>">Voter</a></li><% }) %>
+  </ul>
+</div>
+<% } %>
+
+<div class="card">
+  <h2>Mes inscriptions</h2>
+  <% if (!regs.length) { %><p class="empty">Aucune inscription à un match à venir.</p><% } else { %>
+  <ul class="list-matches">
+    <% regs.forEach((m) => { %>
+      <li class="split">
+        <div><a class="title" href="/m/<%= m.slug %>"><%= fmt.dateLong(m.date).replace(/^./, (x) => x.toUpperCase()) %> · <%= fmt.timeFr(m.time) %></a><br>
+          <small><%= m.cancelled ? 'Match annulé' : m.retained ? 'Retenu · n°' + m.position : 'Liste d’attente · position ' + m.waitPos %><%= m.team ? ' · Équipe ' + m.team : '' %><%= m.penalized ? ' · priorité réduite' : '' %></small></div>
+        <span class="badge <%= m.retained ? 'open' : 'full' %>"><%= m.retained ? 'Retenu' : 'En attente' %></span>
+      </li>
+    <% }) %>
+  </ul>
+  <% } %>
+</div>
+
+<% const earnedB = badges.filter((b) => b.earned).sort((a, b) => b.earned_at - a.earned_at); const featKeys = new Set(featured.map((b) => b.key)); const WEEK = 7 * 24 * 3600 * 1000; %>
+<div class="card anchor" id="badges">
+  <div class="card-head"><h2>Mes badges</h2><span class="badge"><%= earnedB.length %>/<%= badges.length %></span></div>
+  <% if (!earnedB.length) { %>
+    <p class="empty">Aucun badge pour l’instant : joue, marque, fais des passes… Ils se débloquent automatiquement.</p>
+  <% } else { %>
+    <form method="post" action="/compte/badges">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <p class="hint" style="margin-top:0">Choisis jusqu’à 3 badges à afficher à côté de ton pseudo (<span data-count>0/3</span>). Sans choix, ce sont tes plus rares.</p>
+      <div class="badge-grid pick" data-max="3">
+        <% earnedB.forEach((b) => { %>
+          <label class="bdg on" title="<%= b.desc %>"><input type="checkbox" name="featured" value="<%= b.key %>" <%= featKeys.has(b.key) && String(user.featured_badges || '') !== '' ? 'checked' : '' %>><span class="ic"><%= b.mark %></span><span><%= b.label %><% if (Date.now() - b.earned_at < WEEK) { %> <em class="new">Nouveau</em><% } %><small><%= fmt.dateShort(new Date(b.earned_at).toISOString().slice(0, 10)) %></small></span></label>
+        <% }) %>
+      </div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn small">Enregistrer</button>
+        <button class="btn ghost small" name="mode" value="auto">Automatique (les plus rares)</button>
+      </div>
+    </form>
+  <% } %>
+  <p style="margin:10px 0 0"><a href="/joueur/<%= encodeURIComponent(user.pseudo) %>#badges">Voir les badges à débloquer →</a></p>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Profil</h2>
+    <form method="post" action="/compte/profil">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label>Pseudo</label><input type="text" value="<%= user.pseudo %>" disabled><div class="hint">Pour changer de pseudo, demande à un organisateur.</div></div>
+      <div class="field"><label for="name">Nom</label><input id="name" name="name" type="text" value="<%= user.name %>" required></div>
+      <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" value="<%= user.email %>" required></div>
+      <div class="field"><label>Postes préférés</label>
+        <div class="checkgrid">
+          <% core.POSITIONS.forEach((p) => { %><label><input type="checkbox" name="positions" value="<%= p.key %>" <%= (user.positions || '').includes(p.key) ? 'checked' : '' %>> <%- fmt.pos(p.key) %> <%= p.label %></label><% }) %>
+        </div>
+        <div class="hint">Aide les organisateurs à composer des équipes équilibrées.</div>
+      </div>
+      <button class="btn">Enregistrer</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Mot de passe</h2>
+    <form method="post" action="/compte/mot-de-passe">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="field"><label for="current">Mot de passe actuel</label><input id="current" name="current" type="password" autocomplete="current-password" required></div>
+      <div class="field"><label for="password">Nouveau mot de passe</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+      <button class="btn">Modifier</button>
+    </form>
+    <hr class="sep">
+    <form method="post" action="/deconnexion"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost block">Se déconnecter</button></form>
+  </div>
+</div>
+<%- include('partials/foot') %>

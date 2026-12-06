@@ -1,0 +1,349 @@
+<%- include('../partials/head') %>
+<%
+  const max = core.MAX_PLAYERS;
+  const played = core.isPlayed(m);
+  const link = baseUrl + '/m/' + m.slug;
+  const voteLink = baseUrl + '/v/' + m.vote_slug;
+  const title = fmt.dateLong(m.date).replace(/^./, (x) => x.toUpperCase()) + ' · ' + fmt.timeFr(m.time);
+  const placeTxt = place.name + (place.address ? ' (' + place.address + ')' : '');
+  const nameOf = (r) => r.pseudo + (r.is_guest ? ' (invité)' : '');
+  const listText = ' Match du ' + fmt.dateLong(m.date) + ' · ' + fmt.timeFr(m.time) + '\n ' + placeTxt + (place.maps ? '\n' + place.maps : '') + '\n\n'
+    + ' Retenus (' + regs.retained.length + '/' + max + ')\n'
+    + (regs.retained.map((r) => r.position + '. ' + nameOf(r)).join('\n') || '—')
+    + (regs.waitlist.length ? '\n\n Liste d’attente\n' + regs.waitlist.map((r) => r.waitPos + '. ' + nameOf(r)).join('\n') : '')
+    + '\n\nInscriptions : ' + link;
+  const gkTxt = (k) => t.gk[k].length ? '\n Gardiens : ' + t.gk[k].map((r, i) => (i + 1) + '. ' + r.pseudo).join(', ') : '';
+  const teamsText = ' Compositions — ' + fmt.dateLong(m.date) + ' · ' + fmt.timeFr(m.time) + '\n ' + placeTxt + '\n\n'
+    + ' Équipe A (' + t.A.length + ')\n' + t.A.map((r) => '- ' + nameOf(r)).join('\n') + gkTxt('A')
+    + '\n\n Équipe B (' + t.B.length + ')\n' + t.B.map((r) => '- ' + nameOf(r)).join('\n') + gkTxt('B');
+  const voteText = ' Vote MVP du match du ' + fmt.dateLong(m.date) + ' (score A ' + m.score_a + ' – ' + m.score_b + ' B). Les joueurs du match peuvent voter ici : ' + voteLink;
+  const memberOptions = (withSeasonFlag) => available.map((u) => `<option value="${u.id}">${fmt.esc(u.pseudo)} (${fmt.esc(u.name)})${withSeasonFlag && !u.in_season ? ' · hors saison' : ''}</option>`).join('');
+%>
+<p><a href="/orga">← Espace organisateur</a></p>
+<div class="split" style="margin-bottom:10px">
+  <h1 style="margin:0"><%= title %></h1>
+  <span class="badge <%= state.key %>"><%= state.label %></span>
+</div>
+<p class="muted" style="margin-top:-4px"><%= placeTxt %></p>
+
+<% if (m.cancelled) { %>
+  <div class="alert err">Match annulé<%= m.cancel_reason ? ' : ' + m.cancel_reason : '' %>. <form method="post" action="/orga/matchs/<%= m.id %>/annuler" class="inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="linkbtn" name="action" value="restore">Rétablir le match</button></form></div>
+<% } %>
+<% if (late.length && !played) { %>
+  <div class="alert warn">
+     Désistement<%= late.length > 1 ? 's' : '' %> de dernière minute :
+    <% late.forEach((l, i) => { %><%= i ? ', ' : '' %><b><%= l.pseudo %></b> (<%= new Date(l.created_at).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) %>)<% }) %>.
+    Le premier de la liste d’attente a pris la place.
+  </div>
+<% } %>
+<% if (unassigned.length) { %>
+  <div class="alert warn">Retenu<%= unassigned.length > 1 ? 's' : '' %> sans équipe : <b><%= unassigned.map((r) => r.pseudo).join(', ') %></b>. <a href="#equipes">Placer dans une équipe →</a></div>
+<% } %>
+
+<% if (!m.cancelled) { const ended = core.isEnded(m); %>
+<div class="card endcard <%= ended ? 'done' : '' %>">
+  <% if (!ended) { %>
+    <div class="split">
+      <div><h2 style="margin:0">Fin du match</h2>
+        <small class="muted"><%= t.all.length ? 'Une fois la partie jouée, termine le match pour saisir le score et lancer le vote MVP.' : 'Compose d’abord les équipes : tu pourras ensuite terminer le match.' %></small></div>
+      <% if (t.all.length) { %>
+        <form method="post" action="/orga/matchs/<%= m.id %>/terminer" class="inline" data-confirm="Terminer le match ? Les inscriptions et les désistements seront figés, puis tu pourras saisir le score et ouvrir le vote MVP.">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn lime">Terminer le match</button>
+        </form>
+      <% } else { %><button class="btn" disabled>Terminer le match</button><% } %>
+    </div>
+  <% } else {
+       const voteStep = !played ? ['wait', 'Après la feuille'] : !m.counted ? ['skip', 'Pas de vote (match non comptabilisé)']
+         : m.vote_status === 'none' ? ['todo', 'Choisir les candidats et ouvrir le vote']
+         : m.vote_status === 'open' ? ['todo', 'Vote en cours · ' + Math.max(voters.mvp, voters.dmvp) + ' votant' + (Math.max(voters.mvp, voters.dmvp) > 1 ? 's' : '') + ' · à clôturer']
+         : (m.mvp_id && m.dmvp_id) ? ['ok', 'MVP désignés'] : ['todo', 'Égalité à départager']; %>
+    <div class="split">
+      <h2 style="margin:0">Match terminé</h2>
+      <% if (m.ended_at) { %><small class="muted">le <%= fmt.dateTimeFr(m.ended_at) %></small><% } %>
+    </div>
+    <ol class="endsteps">
+      <li class="<%= played ? 'ok' : 'todo' %>"><a href="#feuille"><b>1. Feuille de match</b><span><%= played ? 'Score A ' + m.score_a + ' – ' + m.score_b + ' B' : 'Saisir le score, les buteurs et les présents' %></span></a></li>
+      <li class="<%= voteStep[0] %>"><a href="#vote"><b>2. Vote MVP</b><span><%= voteStep[1] %></span></a></li>
+    </ol>
+    <% if (!played) { %>
+      <form method="post" action="/orga/matchs/<%= m.id %>/terminer" class="inline" data-confirm="Rouvrir le match ? Il redeviendra « à jouer ».">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="linkbtn" name="action" value="reopen">Terminé par erreur ? Rouvrir le match</button>
+      </form>
+    <% } %>
+  <% } %>
+</div>
+<% } %>
+
+<div class="tabs">
+  <a href="#partage">Partage</a><a href="#inscrits">Inscrits</a><a href="#equipes">Équipes</a><a href="#feuille">Feuille de match</a><a href="#vote">Vote MVP</a><a href="#infos">Infos</a><a href="#journal">Journal</a>
+</div>
+
+<!-- Partage Discord -->
+<div class="card anchor" id="partage">
+  <h2>Lien d’inscription</h2>
+  <div class="copybox"><input id="lnk" type="text" readonly value="<%= link %>" onclick="this.select()"><button class="btn lime" data-copy="lnk">Copier le lien</button></div>
+  <% if (m.opens_at && m.opens_at > Date.now()) { %><p class="hint">Ouverture programmée : <%= fmt.dateTimeFr(m.opens_at) %>.</p><% } %>
+  <hr class="sep">
+  <h3>Textes pour Discord</h3>
+  <div class="btn-row">
+    <button class="btn ghost small" data-copy="txtList">Copier retenus + attente</button>
+    <% if (t.all.length) { %><button class="btn ghost small" data-copy="txtTeams">Copier les compositions</button><% } %>
+    <% if (m.vote_status === 'open') { %><button class="btn ghost small" data-copy="txtVote">Copier le lien du vote</button><% } %>
+    <a class="btn ghost small" href="/m/<%= m.slug %>">Voir la page publique</a>
+  </div>
+  <textarea id="txtList" hidden readonly><%= listText %></textarea>
+  <textarea id="txtTeams" hidden readonly><%= teamsText %></textarea>
+  <textarea id="txtVote" hidden readonly><%= voteText %></textarea>
+</div>
+
+<!-- Inscriptions -->
+<div class="card anchor" id="inscrits">
+  <div class="card-head"><h2>Inscrits</h2><span class="badge"><%= regs.retained.length %>/<%= max %><%= regs.waitlist.length ? ' + ' + regs.waitlist.length : '' %></span></div>
+  <% if (!played && !m.cancelled) { %>
+  <div class="btn-row" style="margin-bottom:10px">
+    <form method="post" action="/orga/matchs/<%= m.id %>/inscriptions" class="inline">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <% if (m.reg_closed) { %>
+        <button class="btn ghost small" name="action" value="reopen">Rouvrir les inscriptions</button>
+      <% } else { %>
+        <button class="btn small" name="action" value="close">Clôturer les inscriptions</button>
+        <% if (m.opens_at && m.opens_at > Date.now()) { %><button class="btn ghost small" name="action" value="open_now">Ouvrir maintenant</button><% } %>
+      <% } %>
+    </form>
+  </div>
+  <% if (m.reg_closed) { %><p class="hint" style="margin-top:-4px">Désistement encore possible pour les joueurs jusqu’au <%= fmt.dateTimeFr(core.withdrawCutoff(m)) %> (avec perte de priorité).</p><% } %>
+  <% } %>
+  <% if (!regs.all.length) { %><p class="empty">Aucun inscrit.</p><% } %>
+  <ol class="plist">
+    <% regs.all.forEach((r) => { const wait = r.position > max; %>
+      <li>
+        <span class="n"><%= wait ? 'A' + (r.position - max) : r.position %></span>
+        <%- fmt.plink(r) %> <%- fmt.pos(r.positions) %>
+        <% if (r.priority && !r.replacement) { %><span class="badge orga" title="Ajout manuel prioritaire">ajout orga</span><% } %>
+        <% if (r.replacement) { %><span class="badge teams">remplaçant</span><% } %>
+        <% if (r.penalized) { %><span class="badge full" title="Absence ou désistement tardif récent">priorité réduite</span><% } %>
+        <% if (wait) { %><span class="badge closed">attente</span><% } %>
+        <% if (r.team) { %><span class="pill-<%= r.team.toLowerCase() %>"><%= r.team %></span><% } %>
+        <span class="r">
+          <small class="muted"><%= new Date(r.registered_at).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) %></small>
+          <% if (!played) { %>
+          <form method="post" action="/orga/matchs/<%= m.id %>/retirer" class="inline" data-confirm="Retirer <%= r.pseudo %> du match ?">
+            <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="reg_id" value="<%= r.id %>">
+            <button class="btn ghost small" title="Retirer" aria-label="Retirer <%= r.pseudo %>">✕</button>
+          </form>
+          <% } %>
+        </span>
+      </li>
+    <% }) %>
+  </ol>
+  <% if (!played && !m.cancelled) { %>
+  <hr class="sep">
+  <form method="post" action="/orga/matchs/<%= m.id %>/ajouter">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <h3>Ajouter manuellement</h3>
+    <div class="row2">
+      <div class="field"><label for="addUser">Un membre</label><select id="addUser" name="user_id"><option value="">Choisir…</option><%- memberOptions(true) %></select></div>
+      <div class="field"><label for="addGuest">ou un invité</label><input id="addGuest" type="text" name="guest_name" maxlength="40" placeholder="Prénom de l’invité"></div>
+    </div>
+    <label class="check" style="font-weight:550;margin-bottom:10px"><input type="checkbox" name="priority" value="1" checked> Le placer dans les retenus (sinon : en fin de liste)</label>
+    <button class="btn">Ajouter</button>
+    <p class="hint">Un invité n’a pas de compte : il ne vote pas et n’apparaît pas au classement.</p>
+  </form>
+  <% } %>
+</div>
+
+<!-- Équipes -->
+<div class="card anchor" id="equipes">
+  <div class="card-head"><h2>Équipes</h2></div>
+  <% if (!pickList.length) { %>
+    <p class="empty">Les équipes se composent à partir des retenus.</p>
+  <% } else { %>
+  <% const full = regs.retained.length >= max; const placed = t.all.filter((r) => r.slot !== null && r.slot !== undefined).length; %>
+  <div class="compo-cta<%= full && !t.all.length ? ' ready' : '' %>">
+    <div>
+      <strong><%= t.all.length ? 'Équipe A : ' + t.A.length + ' · Équipe B : ' + t.B.length : (full ? '22 retenus : les équipes peuvent être composées' : regs.retained.length + '/' + max + ' retenus') %></strong><br>
+      <small class="muted"><%= t.all.length ? placed + ' joueur' + (placed > 1 ? 's' : '') + ' placé' + (placed > 1 ? 's' : '') + ' sur les terrains · ' + m.formation_a + ' / ' + m.formation_b : 'Deux terrains, placement des joueurs au glisser-déposer.' %></small>
+    </div>
+    <a class="btn <%= full || t.all.length ? 'lime' : 'ghost' %>" href="/orga/matchs/<%= m.id %>/compo"><%= t.all.length ? 'Modifier la composition' : 'Composer les équipes' %></a>
+  </div>
+  <% if (t.all.length) { %><div style="margin-top:12px"><%- include('../partials/teams', { t, played }) %></div><% } %>
+  <form method="post" action="/orga/matchs/<%= m.id %>/equipes" style="margin-top:12px">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="btn-row">
+      <button class="btn ghost small" name="action" value="random" <%- t.all.length ? 'data-ask="Refaire un tirage au sort ? La composition actuelle sera remplacée."' : '' %>>Tirage au sort express</button>
+      <% if (t.all.length) { %><button class="btn ghost small" name="action" value="publish"><%= m.teams_published ? 'Publiées ✓' : 'Publier' %></button><% } %>
+      <% if (m.teams_published && !played) { %><button class="btn ghost small" name="action" value="unpublish">Masquer</button><% } %>
+    </div>
+    <% t.all.forEach((r) => { %><input type="hidden" name="team_<%= r.id %>" value="<%= r.team %>"><% }) %>
+    <p class="hint"><%= m.teams_published ? 'Compositions visibles par tous sur la page du match.' : 'Les compositions ne sont visibles par les joueurs qu’une fois publiées.' %></p>
+  </form>
+  <% if (t.all.length) { %>
+    <hr class="sep">
+    <div class="split">
+      <h3 style="margin:0">Ordre des gardiens</h3>
+      <form method="post" action="/orga/matchs/<%= m.id %>/gardiens" class="inline" <%- t.gk.A.length ? 'data-confirm="Refaire le tirage de l’ordre des gardiens ?"' : '' %>>
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost small"><%= t.gk.A.length ? 'Nouveau tirage' : 'Tirer au sort' %></button>
+      </form>
+    </div>
+    <% if (t.gk.A.length || t.gk.B.length) { %>
+      <div class="teams" style="margin-top:8px">
+        <% ['A', 'B'].forEach((k) => { %><div class="team <%= k %>"><h3>Équipe <%= k %></h3><ol class="gk-list"><% t.gk[k].forEach((r) => { %><li><%= r.pseudo %></li><% }) %></ol></div><% }) %>
+      </div>
+      <p class="hint">Tirage visible sur la page du match et dans le texte des compositions.</p>
+    <% } else { %>
+      <p class="hint">Personne n’a de gardien attitré : tire au sort l’ordre de passage dans les buts pour chaque équipe.</p>
+    <% } %>
+  <% } %>
+  <% } %>
+</div>
+
+<!-- Feuille de match -->
+<div class="card anchor" id="feuille">
+  <h2>Feuille de match</h2>
+  <% if (m.cancelled) { %>
+    <p class="empty">Match annulé.</p>
+  <% } else if (!t.all.length) { %>
+    <p class="empty">Compose d’abord les équipes.</p>
+  <% } else if (!core.isEnded(m)) { %>
+    <p class="empty">Disponible quand le match est terminé (bouton « Terminer le match » en haut de la page).</p>
+  <% } else { %>
+  <details style="margin-bottom:12px" <%= played ? '' : '' %>>
+    <summary>Ajouter un remplaçant au pied levé</summary>
+    <form method="post" action="/orga/matchs/<%= m.id %>/ajouter" style="margin-top:10px">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="from" value="sheet">
+      <div class="row2">
+        <div class="field"><label for="repUser">Un membre</label><select id="repUser" name="user_id"><option value="">Choisir…</option>
+          <% const bench = regs.all.filter((r) => !r.team && r.user_id); if (bench.length) { %><optgroup label="Inscrits sans équipe (liste d’attente)"><% bench.forEach((r) => { %><option value="<%= r.user_id %>"><%= r.pseudo %> (en attente)</option><% }) %></optgroup><% } %>
+          <optgroup label="Autres membres"><%- memberOptions(false) %></optgroup>
+        </select></div>
+        <div class="field"><label for="repGuest">ou un invité</label><input id="repGuest" type="text" name="guest_name" maxlength="40" placeholder="Prénom"></div>
+      </div>
+      <div class="field"><label>Équipe</label><span class="seg"><input type="radio" id="repA" name="team" value="A" checked><label class="a" for="repA">A</label><input type="radio" id="repB" name="team" value="B"><label class="b" for="repB">B</label></span></div>
+      <button class="btn small">Ajouter à l’équipe</button>
+      <p class="hint">Décoche ensuite « présent » pour le joueur absent : son absence non prévenue sera enregistrée.</p>
+    </form>
+  </details>
+
+  <form method="post" action="/orga/matchs/<%= m.id %>/feuille" id="sheet">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="score live">
+      <div class="t A">Équipe A</div>
+      <div class="s"><span id="liveA"><%= m.score_a ?? 0 %></span> – <span id="liveB"><%= m.score_b ?? 0 %></span></div>
+      <div class="t B">Équipe B</div>
+    </div>
+    <div id="formatInfo" class="alert warn" hidden></div>
+
+    <% ['A', 'B'].forEach((k) => { %>
+      <h3 class="t<%= k %>" style="margin-top:16px">Équipe <%= k %> · présents</h3>
+      <div class="presence" data-team="<%= k %>">
+        <% t[k].forEach((r) => { %>
+          <label class="pres"><input type="checkbox" name="present_<%= r.id %>" value="1" <%= r.present ? 'checked' : '' %>> <span><%= r.pseudo %><%= r.is_guest ? ' (inv.)' : '' %></span></label>
+        <% }) %>
+      </div>
+      <h3 class="t<%= k %>" style="margin-top:12px">Buts de l’équipe <%= k %></h3>
+      <div class="goal-rows" id="goals<%= k %>" data-team="<%= k %>">
+        <% events.filter((e) => e.team === k).forEach((e) => { %>
+          <%- include('goal-row', { k, players: t[k], scorer: e.own_goal ? 'csc' : (e.scorer_reg || ''), assist: e.assist_reg || '' }) %>
+        <% }) %>
+      </div>
+      <button type="button" class="btn ghost small" data-add-goal="<%= k %>">+ But équipe <%= k %></button>
+      <template id="tpl<%= k %>"><%- include('goal-row', { k, players: t[k], scorer: '', assist: '' }) %></template>
+    <% }) %>
+
+    <button class="btn lime block" style="margin-top:16px"><%= played ? 'Mettre à jour la feuille' : 'Enregistrer la feuille de match' %></button>
+    <p class="hint">Le score se calcule à partir des buts saisis. Les points de victoire sont attribués automatiquement. Seul un match à <%= core.TEAM_SIZE %> contre <%= core.TEAM_SIZE %> (joueurs présents) compte pour les stats. Un retenu décoché est compté absent non prévenu (priorité réduite).</p>
+  </form>
+  <% } %>
+</div>
+
+<!-- Vote MVP -->
+<div class="card anchor" id="vote">
+  <h2>Vote MVP</h2>
+  <% if (!core.isEnded(m)) { %>
+    <p class="empty">Disponible quand le match est terminé et la feuille de match saisie.</p>
+  <% } else if (!played) { %>
+    <p class="empty">Saisis d’abord la feuille de match : le vote s’ouvre ensuite.</p>
+  <% } else if (!m.counted) { %>
+    <p class="empty">Match non comptabilisé (pas <%= core.TEAM_SIZE %> contre <%= core.TEAM_SIZE %>) : pas de vote MVP.</p>
+  <% } else if (m.vote_status === 'none') { %>
+    <form method="post" action="/orga/matchs/<%= m.id %>/candidats">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <% const need = Math.min(4, voteParticipants.length); %>
+      <% [['mvp', 'Candidats MVP'], ['dmvp', 'Candidats MVP défensif']].forEach(([k, label]) => { const sel = new Set(cands[k].map((c) => c.user_id)); %>
+        <div class="split" style="margin-top:8px"><h3 style="margin:0"><%= label %></h3><span class="badge" data-count>0/<%= need %></span></div>
+        <div class="checkgrid" data-max="<%= need %>" style="margin:6px 0 12px">
+          <% voteParticipants.forEach((r) => { %><label><input type="checkbox" name="<%= k %>" value="<%= r.user_id %>" <%= sel.has(r.user_id) ? 'checked' : '' %>> <span class="pill-<%= r.team.toLowerCase() %>"><%= r.team %></span> <%= r.pseudo %> <%- fmt.pos(r.positions) %></label><% }) %>
+        </div>
+      <% }) %>
+      <button class="btn ghost">Enregistrer les candidats</button>
+    </form>
+    <% if (cands.mvp.length) { %>
+      <hr class="sep">
+      <form method="post" action="/orga/matchs/<%= m.id %>/vote" data-confirm="Ouvrir le vote ? Les candidats ne pourront plus être modifiés.">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <button class="btn lime block" name="action" value="open">Ouvrir le vote</button>
+      </form>
+    <% } %>
+  <% } else if (m.vote_status === 'open') { %>
+    <div class="copybox"><input id="vlnk" type="text" readonly value="<%= voteLink %>" onclick="this.select()"><button class="btn lime" data-copy="vlnk">Copier le lien</button></div>
+    <div class="stats" style="grid-template-columns:1fr 1fr;margin:12px 0">
+      <div class="stat"><b><%= voters.mvp %></b><span>votants MVP / <%= voteParticipants.length %></span></div>
+      <div class="stat"><b><%= voters.dmvp %></b><span>votants MVP déf. / <%= voteParticipants.length %></span></div>
+    </div>
+    <p class="hint">Les choix restent secrets jusqu’à la clôture. Candidats MVP : <%= cands.mvp.map((c) => c.pseudo).join(', ') %> · MVP déf. : <%= cands.dmvp.map((c) => c.pseudo).join(', ') %>.</p>
+    <form method="post" action="/orga/matchs/<%= m.id %>/vote" data-confirm="Clôturer le vote ? Plus personne ne pourra voter.">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn block" name="action" value="close">Clôturer le vote</button>
+    </form>
+  <% } else { %>
+    <% [['mvp', 'MVP', m.mvp_id], ['dmvp', 'MVP défensif', m.dmvp_id]].forEach(([k, label, wid]) => { %>
+      <h3 style="margin-top:8px"><%= label %></h3>
+      <% results[k].forEach((r) => { %><div class="split" style="padding:4px 0"><span><%= r.pseudo %><%= wid === r.user_id ? ' · élu' : '' %></span><strong><%= r.votes %> voix</strong></div><% }) %>
+    <% }) %>
+    <% if (ties && (ties.mvp || ties.dmvp)) { %>
+      <div class="alert warn" style="margin-top:12px">Égalité : choisis le gagnant parmi les candidats à égalité.</div>
+      <form method="post" action="/orga/matchs/<%= m.id %>/vote">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <% [['mvp', 'MVP'], ['dmvp', 'MVP défensif']].forEach(([k, label]) => { if (!ties[k]) return; %>
+          <div class="field"><label><%= label %></label>
+            <select name="<%= k %>" required><option value="">Choisir…</option><% ties[k].forEach((r) => { %><option value="<%= r.user_id %>"><%= r.pseudo %> (<%= r.votes %> voix)</option><% }) %></select>
+          </div>
+        <% }) %>
+        <button class="btn" name="action" value="tiebreak">Valider</button>
+      </form>
+    <% } %>
+    <p style="margin-top:10px"><a href="/v/<%= m.vote_slug %>">Voir la page publique des résultats</a></p>
+  <% } %>
+</div>
+
+<!-- Infos -->
+<div class="card anchor" id="infos">
+  <h2>Infos du match</h2>
+  <form method="post" action="/orga/matchs/<%= m.id %>/infos">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <%- include('match-fields', { stadiums, v: { date: m.date, time: m.time, stadium_id: m.stadium_id, message: m.message, opens_at: fmt.toLocalInput(m.opens_at) } }) %>
+    <button class="btn">Enregistrer</button>
+  </form>
+  <hr class="sep">
+  <% if (!m.cancelled && !played) { %>
+    <form method="post" action="/orga/matchs/<%= m.id %>/annuler" data-confirm="Annuler ce match ? Le lien affichera « Annulé ».">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="copybox"><input type="text" name="reason" maxlength="200" placeholder="Raison (pluie, terrain indisponible…)" aria-label="Raison de l’annulation"><button class="btn ghost" name="action" value="cancel">Annuler le match</button></div>
+    </form>
+    <hr class="sep">
+  <% } %>
+  <form method="post" action="/orga/matchs/<%= m.id %>/supprimer" data-confirm="Supprimer définitivement ce match, ses inscriptions, sa feuille et ses votes ?">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn danger small">Supprimer le match</button>
+  </form>
+</div>
+
+<!-- Journal -->
+<div class="card anchor" id="journal">
+  <div class="card-head"><h2>Journal du match</h2><a href="/orga/journal?match=<%= m.id %>"><small>Tout voir →</small></a></div>
+  <% if (!log.length) { %><p class="empty">Aucune action.</p><% } %>
+  <ul class="log">
+    <% log.forEach((a) => { %><li><span class="when"><%= new Date(a.created_at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) %></span><span><b><%= a.actor || 'Système' %></b> · <%= a.action %></span></li><% }) %>
+  </ul>
+</div>
+<%- include('../partials/foot') %>

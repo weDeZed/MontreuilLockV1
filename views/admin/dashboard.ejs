@@ -1,0 +1,34 @@
+<%- include('../partials/head') %>
+<%- include('../partials/orga-tabs', { active: 'matchs' }) %>
+<% if (!season) { %>
+  <div class="card" style="text-align:center">
+    <h2>Aucune saison en cours</h2>
+    <p class="muted">Un match est toujours rattaché à la saison en cours : crée d’abord une saison.</p>
+    <a class="btn" href="/orga/saisons">Créer une saison</a>
+  </div>
+<% } else { %>
+  <% if (stats.pending) { %><div class="alert warn"><%= stats.pending %> compte<%= stats.pending > 1 ? 's' : '' %> en attente d’inscription à la saison. <a href="/orga/membres?filtre=hors-saison">Inscrire →</a></div><% } %>
+  <% if (!stats.stadiums) { %><div class="alert warn">Ajoute au moins un stade avant de créer un match. <a href="/orga/stades">Gérer les stades →</a></div><% } %>
+  <div class="card split">
+    <div><strong><%= season.name %></strong><br><small><%= stats.seasonMembers %> joueurs inscrits à la saison · <%= stats.members %> comptes actifs</small></div>
+    <a class="btn lime" href="/orga/matchs/nouveau">+ Nouveau match</a>
+  </div>
+  <div class="card">
+    <h2>Matchs de la saison</h2>
+    <% if (!matches.length) { %><p class="empty">Aucun match. Crée le premier !</p><% } %>
+    <ul class="list-matches">
+      <% matches.forEach((m) => { %>
+        <li class="split">
+          <div>
+            <a class="title" href="/orga/matchs/<%= m.id %>"><%= fmt.dateLong(m.date).replace(/^./, (x) => x.toUpperCase()) %> · <%= fmt.timeFr(m.time) %></a><br>
+            <small><%= m.place.name %> · <%= m.regs.retained.length %>/<%= core.MAX_PLAYERS %><%= m.regs.waitlist.length ? ' + ' + m.regs.waitlist.length + ' en attente' : '' %><%= core.isPlayed(m) ? ' · ' + m.score_a + '–' + m.score_b : '' %><%= m.vote_status === 'open' ? ' · vote en cours' : '' %></small>
+            <% if (!core.isPlayed(m) && !m.cancelled && m.regs.retained.length >= core.MAX_PLAYERS && !m.regs.all.some((r) => r.team)) { %><br><a class="badge open" href="/orga/matchs/<%= m.id %>/compo">Complet : composer les équipes →</a><% } %>
+            <% if (m.lateCount && !core.isPlayed(m)) { %><br><span class="badge full"><%= m.lateCount %> désistement<%= m.lateCount > 1 ? 's' : '' %> de dernière minute</span><% } %>
+          </div>
+          <span class="badge <%= m.state.key %>"><%= m.state.label %></span>
+        </li>
+      <% }) %>
+    </ul>
+  </div>
+<% } %>
+<%- include('../partials/foot') %>

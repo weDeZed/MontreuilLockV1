@@ -1,0 +1,122 @@
+<%- include('partials/head') %>
+<%
+  const statBlock = (s) => [
+    ['Points', s.points, true], ['Matchs', s.played], ['Victoires', s.wins], ['Pts/match', fmt.num(s.ppm, 1)],
+    ['Buts', s.goals], ['Passes', s.assists], ['MVP', s.mvp], ['MVP déf.', s.dmvp],
+  ];
+  const earned = badges.filter((b) => b.earned);
+  const locked = badges.filter((b) => !b.earned);
+%>
+<div class="split" style="margin-bottom:12px">
+  <div>
+    <h1 style="margin:0" class="name-line"><%= p.pseudo %><%- include('partials/featured-badges', { featured }) %></h1>
+    <span class="muted"><%= p.name %></span> <%- fmt.pos(p.positions) %>
+    <% if (p.role === 'organizer') { %> <span class="badge orga">Organisateur</span><% } %>
+    <% if (!p.active) { %> <span class="badge off">Compte désactivé</span><% } %>
+  </div>
+  <% if (rank) { %><div style="text-align:right"><div class="muted" style="font-size:.8rem">Classement</div><div style="font-size:1.8rem;font-weight:900"><%= rank %><sup style="font-size:.9rem"><%= rank === 1 ? 'er' : 'e' %></sup></div></div><% } %>
+</div>
+
+<% if (trophies.length) { %>
+<div class="card trophies">
+  <h2>Trophées</h2>
+  <div class="trophy-list">
+    <% trophies.forEach((t) => { %><a class="trophy" href="/saisons/<%= t.season.id %>/bilan"><span class="ic"><%= t.mark %></span><span><b><%= t.label %></b><small><%= t.season.name %></small></span></a><% }) %>
+  </div>
+</div>
+<% } %>
+
+<% if (season && seasonStats) { %>
+<div class="card">
+  <h2><%= season.name %></h2>
+  <div class="stats"><% statBlock(seasonStats).forEach(([l, v, hl]) => { %><div class="stat <%= hl ? 'hl' : '' %>"><b><%= v %></b><span><%= l %></span></div><% }) %></div>
+</div>
+<% } %>
+
+<div class="card">
+  <h2>Toutes saisons</h2>
+  <div class="stats"><% statBlock(career).forEach(([l, v, hl]) => { %><div class="stat <%= hl ? 'hl' : '' %>"><b><%= v %></b><span><%= l %></span></div><% }) %></div>
+  <div class="stats" style="margin-top:8px">
+    <div class="stat"><b><%= career.wins %>-<%= career.draws %>-<%= career.losses %></b><span>V-N-D</span></div>
+    <div class="stat"><b><%= streak.current %></b><span>Série en cours</span></div>
+    <div class="stat"><b><%= streak.best %></b><span>Meilleure série</span></div>
+    <div class="stat"><b><%= career.cleansheets %></b><span>Sans encaisser</span></div>
+  </div>
+  <% if (perSeason.length > 1) { %>
+    <div class="table-wrap" style="margin-top:12px">
+      <table>
+        <thead><tr><th class="l">Saison</th><th>Pts</th><th>MJ</th><th>V</th><th>B</th><th>PD</th><th>MVP</th><th>MVP D</th></tr></thead>
+        <tbody><% perSeason.forEach(({ season: s, stats: st }) => { %><tr><td class="l"><a href="/saisons/<%= s.id %>/bilan"><%= s.name %></a></td><td class="pts"><%= st.points %></td><td><%= st.played %></td><td><%= st.wins %></td><td><%= st.goals %></td><td><%= st.assists %></td><td><%= st.mvp %></td><td><%= st.dmvp %></td></tr><% }) %></tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<div class="card anchor" id="badges">
+  <div class="card-head"><h2>Badges</h2><span class="badge"><%= earned.length %>/<%= badges.length %></span></div>
+  <div class="badge-grid">
+    <% earned.slice().sort((a, b) => b.earned_at - a.earned_at).forEach((b) => { %><div class="bdg on" title="<%= b.desc %>"><span class="ic"><%= b.mark %></span><span><%= b.label %><% if (b.earned_at) { %><small><%= fmt.dateShort(new Date(b.earned_at).toISOString().slice(0, 10)) %></small><% } %></span></div><% }) %>
+    <% if (!earned.length) { %><p class="empty">Aucun badge pour l’instant.</p><% } %>
+  </div>
+  <% if (locked.length) { %>
+    <details style="margin-top:10px"><summary><small>À débloquer (<%= locked.length %>)</small></summary>
+      <div class="badge-grid" style="margin-top:8px">
+        <% locked.forEach((b) => { %><div class="bdg" title="<%= b.desc %>"><span class="ic"><%= b.mark %></span><span><%= b.label %><% if (b.prog) { %> <small><%= Math.min(b.prog[0], b.prog[1]) %>/<%= b.prog[1] %></small><% } %></span></div><% }) %>
+      </div>
+    </details>
+  <% } %>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Duos passeur → buteur</h2>
+    <% if (!duos.length) { %><p class="empty">Pas encore de duo.</p><% } else { %>
+      <ol class="plist">
+        <% duos.forEach((d) => { %><li><a href="/joueur/<%= encodeURIComponent(d.passer) %>"><%= d.passer %></a> → <a href="/joueur/<%= encodeURIComponent(d.scorer) %>"><%= d.scorer %></a><span class="r"><strong><%= d.n %></strong> <small>but<%= d.n > 1 ? 's' : '' %></small></span></li><% }) %>
+      </ol>
+    <% } %>
+  </div>
+  <div class="card anchor" id="vs">
+    <h2>Face-à-face</h2>
+    <form method="get" action="/joueur/<%= encodeURIComponent(p.pseudo) %>#vs" class="copybox">
+      <select name="vs" aria-label="Choisir un joueur" required>
+        <option value="">Comparer avec…</option>
+        <% opponents.forEach((o) => { %><option value="<%= o.pseudo %>" <%= vsUser && vsUser.pseudo === o.pseudo ? 'selected' : '' %>><%= o.pseudo %></option><% }) %>
+      </select>
+      <button class="btn ghost">Voir</button>
+    </form>
+    <% if (vs) { %>
+      <div class="stats" style="grid-template-columns:1fr 1fr;margin-top:10px">
+        <div class="stat"><b><%= vs.against.w %>-<%= vs.against.d %>-<%= vs.against.l %></b><span>Contre <%= vsUser.pseudo %> (<%= vs.against.played %>)</span></div>
+        <div class="stat"><b><%= vs.with.w %>-<%= vs.with.d %>-<%= vs.with.l %></b><span>Avec <%= vsUser.pseudo %> (<%= vs.with.played %>)</span></div>
+      </div>
+      <p class="hint">Victoires-nuls-défaites de <%= p.pseudo %>, matchs comptabilisés.</p>
+    <% } %>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Historique des matchs</h2>
+  <% if (!history.length) { %><p class="empty">Aucun match joué pour l’instant.</p><% } else { %>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th class="l">Date</th><th class="l">Équipe</th><th>Score</th><th>Rés.</th><th>B</th><th>PD</th><th class="l">MVP</th><th>Pts</th></tr></thead>
+      <tbody>
+        <% history.forEach((m) => { %>
+        <tr class="<%= m.countsForStats ? '' : 'nc' %>">
+          <td class="l"><a href="/m/<%= m.slug %>"><%= fmt.dateShort(m.date) %></a></td>
+          <td class="l"><span class="pill-<%= m.team.toLowerCase() %>"><%= m.team %></span></td>
+          <td><%= m.score_a !== null ? m.score_a + '–' + m.score_b : '—' %></td>
+          <td><%- !m.present && m.score_a !== null ? '<span class="muted">abs.</span>' : m.result === 'V' ? '<b style="color:var(--ok)">V</b>' : m.result === 'D' ? '<span style="color:var(--red)">D</span>' : m.result === 'N' ? 'N' : '—' %></td>
+          <td><%= m.goals || '' %></td><td><%= m.assists || '' %></td>
+          <td class="l"><%= m.mvp_id === p.id ? 'MVP' : '' %><%= m.dmvp_id === p.id ? (m.mvp_id === p.id ? ' · ' : '') + 'MVP déf.' : '' %></td>
+          <td class="pts"><%= m.points !== null ? m.points : (m.score_a !== null ? 'NC' : '—') %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <p class="hint" style="margin-top:8px">NC : match non comptabilisé (pas 11 contre 11) ou absence.</p>
+  <% } %>
+</div>
+<%- include('partials/foot') %>

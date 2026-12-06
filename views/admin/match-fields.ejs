@@ -1,0 +1,20 @@
+<div class="row2">
+  <div class="field"><label for="date">Date</label><input id="date" type="date" name="date" value="<%= v.date %>" required></div>
+  <div class="field"><label for="time">Heure</label><input id="time" type="time" name="time" value="<%= v.time %>" required></div>
+</div>
+<div class="field">
+  <label for="stadium">Stade</label>
+  <select id="stadium" name="stadium_id" required>
+    <option value="">Choisir un stade…</option>
+    <% stadiums.forEach((s) => { %><option value="<%= s.id %>" <%= String(v.stadium_id) === String(s.id) ? 'selected' : '' %>><%= s.name %><%= s.address ? ' — ' + s.address : '' %><%= s.active ? '' : ' (archivé)' %></option><% }) %>
+  </select>
+  <div class="hint"><a href="/orga/stades">Ajouter ou modifier un stade</a></div>
+</div>
+<div class="field"><label for="message">Message libre</label><textarea id="message" name="message" maxlength="2000" placeholder="Prévoir maillot clair et foncé, rendez-vous 15 min avant…"><%= v.message %></textarea></div>
+<div class="field">
+  <label class="check"><input type="checkbox" name="schedule" value="1" <%= v.opens_at ? 'checked' : '' %> onchange="document.getElementById('opensWrap').hidden = !this.checked"> Programmer l’ouverture des inscriptions</label>
+  <div id="opensWrap" <%= v.opens_at ? '' : 'hidden' %> style="margin-top:8px">
+    <input type="datetime-local" name="opens_at" value="<%= v.opens_at %>" aria-label="Ouverture des inscriptions">
+    <div class="hint">Avant cette heure, le lien affiche un compte à rebours et le bouton « Je participe » est désactivé. Sans programmation, les inscriptions sont ouvertes dès maintenant.</div>
+  </div>
+</div>

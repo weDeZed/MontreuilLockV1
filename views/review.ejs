@@ -1,0 +1,71 @@
+<%- include('partials/head') %>
+<%
+  const s = rv.season;
+  const names = (ws) => ws.map((w) => w.pseudo).join(', ');
+  const val = (t) => t.key === 'ppm' ? fmt.num(t.value) : t.value;
+  const discord = ' Bilan — ' + s.name + (s.is_current ? ' (provisoire)' : '') + '\n\n'
+    + (rv.podium.length ? rv.podium.map((r, i) => ['', '', ''][i] + '' + r.pseudo + ' (' + r.points + ' pts)').join('\n') + '\n\n' : '')
+    + rv.trophies.filter((t) => t.winners.length).map((t) => t.icon + ' ' + t.label + ' : ' + names(t.winners) + ' (' + val(t) + ' ' + t.unit + ')').join('\n')
+    + '\n\n ' + rv.totals.played + ' matchs · ' + rv.totals.goals + ' buts (' + fmt.num(rv.totals.avg, 1) + '/match) · ' + rv.totals.players + ' joueurs'
+    + (rv.duos.length ? '\n Meilleur duo : ' + rv.duos[0].passer + ' → ' + rv.duos[0].scorer + ' (' + rv.duos[0].n + ' buts)' : '')
+    + '\n\n' + baseUrl + '/saisons/' + s.id + '/bilan';
+%>
+<div class="split" style="margin-bottom:12px">
+  <div><h1 style="margin:0">Bilan · <%= s.name %></h1><span class="muted"><%= s.is_current ? 'Saison en cours : bilan provisoire' : 'Saison terminée' %></span></div>
+  <button class="btn lime small" data-copy="reviewTxt">Copier pour Discord</button>
+  <textarea id="reviewTxt" hidden readonly><%= discord %></textarea>
+</div>
+
+<% if (!rv.rows.length) { %>
+  <div class="card empty">Aucun match comptabilisé dans cette saison.</div>
+<% } else { %>
+  <% if (rv.podium.length === 3) { %>
+  <div class="card">
+    <div class="podium">
+      <% [rv.podium[1], rv.podium[0], rv.podium[2]].forEach((r, i) => { const place = [2, 1, 3][i]; %>
+        <a class="p p<%= place %>" href="/joueur/<%= encodeURIComponent(r.pseudo) %>">
+          
+          <div class="who"><%= r.pseudo %></div>
+          <div class="pts"><%= r.points %> pts</div>
+          <div class="step"><%= place %></div>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+  <% } %>
+
+  <div class="card">
+    <h2>Trophées</h2>
+    <div class="trophy-list">
+      <% rv.trophies.forEach((t) => { %>
+        <div class="trophy">
+          <span class="ic"><%= t.mark %></span>
+          <span><b><%= t.label %></b>
+            <small><% if (t.winners.length) { %><% t.winners.forEach((w, i) => { %><%= i ? ', ' : '' %><a href="/joueur/<%= encodeURIComponent(w.pseudo) %>"><%= w.pseudo %></a><% }) %> · <%= val(t) %> <%= t.unit %><% } else { %>—<% } %></small>
+          </span>
+        </div>
+      <% }) %>
+    </div>
+    <p class="hint" style="margin-top:8px">Meilleure moyenne : joueurs avec au moins <%= rv.threshold %> matchs. En cas d’égalité, tous les ex æquo sont récompensés.</p>
+  </div>
+
+  <div class="card">
+    <h2>Chiffres et records</h2>
+    <div class="stats">
+      <div class="stat hl"><b><%= rv.totals.played %></b><span>Matchs</span></div>
+      <div class="stat"><b><%= rv.totals.goals %></b><span>Buts</span></div>
+      <div class="stat"><b><%= fmt.num(rv.totals.avg, 1) %></b><span>Buts/match</span></div>
+      <div class="stat"><b><%= rv.totals.players %></b><span>Joueurs</span></div>
+    </div>
+    <ul class="list-matches" style="margin-top:8px">
+      <% if (rv.biggest) { %><li class="split"><span>Plus large victoire</span><a href="/m/<%= rv.biggest.slug %>"><%= rv.biggest.score_a %>–<%= rv.biggest.score_b %> · <%= fmt.dateShort(rv.biggest.date) %></a></li><% } %>
+      <% if (rv.wildest) { %><li class="split"><span>Match le plus prolifique</span><a href="/m/<%= rv.wildest.slug %>"><%= rv.wildest.score_a %>–<%= rv.wildest.score_b %> · <%= fmt.dateShort(rv.wildest.date) %></a></li><% } %>
+      <% if (rv.streak.best > 1) { %><li class="split"><span>Meilleure série de victoires</span><span><%= rv.streak.best %> · <%= rv.streak.players.map((p) => p.pseudo).join(', ') %></span></li><% } %>
+      <% rv.duos.forEach((d, i) => { %><li class="split"><span>Duo <%= i + 1 %></span><span><%= d.passer %> → <%= d.scorer %> · <%= d.n %> but<%= d.n > 1 ? 's' : '' %></span></li><% }) %>
+      <% if (rv.totals.friendly) { %><li class="split"><span>Matchs non comptabilisés</span><span><%= rv.totals.friendly %></span></li><% } %>
+      <% if (rv.totals.cancelled) { %><li class="split"><span>Matchs annulés</span><span><%= rv.totals.cancelled %></span></li><% } %>
+    </ul>
+  </div>
+  <p style="text-align:center"><a class="btn ghost" href="/classement?saison=<%= s.id %>">Classement complet</a> <a class="btn ghost" href="/historique?saison=<%= s.id %>">Tous les matchs</a></p>
+<% } %>
+<%- include('partials/foot') %>
