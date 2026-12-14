@@ -53,13 +53,15 @@ ont besoin).
   vote par catégorie, non modifiable. Égalité → l'organisateur départage.
 - Format : un match ne compte (stats, classement, vote MVP) que s'il se joue à 11 contre 11
   (joueurs cochés « présent » sur la feuille de match). Sinon il apparaît « non comptabilisé ».
-- Feuille de match : les buts sont saisis un par un, en mode « But » (équipe, buteur, passeur
-  facultatif de la même équipe, minute facultative) ou « Contre son camp » (équipe qui reçoit le but,
-  auteur choisi dans l'équipe adverse, jamais de passeur). Le score compte tous les buts, CSC
-  compris. Un CSC ne donne ni but, ni passe, ni point : il n'apparaît que dans un compteur
-  informatif sur la fiche du joueur. Le résultat affiche une ligne par but. Les CSC saisis avant
-  cette version n'ont pas d'auteur : un organisateur le renseigne en rouvrant la feuille. Les duos
-  passeur → buteur sont calculés à partir des vrais buts.
+- Feuille de match : les buts et les passes décisives sont saisis un par un, chacun sur sa ligne.
+  « But » (équipe, buteur, minute facultative), « Passe décisive » (équipe, passeur, minute
+  facultative) ou « Contre son camp » (équipe qui reçoit le but, auteur choisi dans l'équipe adverse).
+  Une passe n'est rattachée à aucun but : on ne note pas qui a fait la passe à qui. Le score compte
+  tous les buts, CSC compris ; les passes ne le changent pas (un message signale une équipe avec plus
+  de passes que de buts). Un CSC ne donne ni but, ni passe, ni point : il n'apparaît que dans un
+  compteur informatif sur la fiche du joueur. Le résultat affiche une ligne par but, puis les passeurs
+  de chaque équipe. Les CSC saisis avant la version 1 n'ont pas d'auteur : un organisateur le
+  renseigne en rouvrant la feuille.
 - Absences et désistements : un retenu décoché « présent » est compté absent non prévenu. Il
   perd sa priorité sur ses 2 prochaines inscriptions (il passe derrière les inscrits sans
   pénalité). Un désistement après la clôture reste possible jusqu'au jour du match à 8h, mais
@@ -69,7 +71,7 @@ ont besoin).
   (aux retenus ou comme remplaçant dans une équipe). Il est signalé partout par une étiquette
   « invité » (listes, terrain, résultat, textes Discord). Ses buts et passes se saisissent sur la
   feuille de match et s'affichent dans le résultat du match, mais ne comptent ni au classement,
-  ni dans les badges, ni dans les duos. Il ne vote pas et ne peut pas être MVP. Il compte bien
+  ni dans les badges. Il ne vote pas et ne peut pas être MVP. Il compte bien
   comme joueur présent pour le 11 contre 11.
 - Stades : ils se créent dans Organisation → Stades (nom, adresse, infos pratiques) et se
   choisissent à la création du match. La page du match affiche un lien « Itinéraire ».

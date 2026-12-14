@@ -123,7 +123,6 @@ router.get('/joueur/:pseudo', (req, res) => {
     title: u.pseudo, p: u, season, seasonStats, rank, career, perSeason, history, trophies,
     streak: core.streaks(history),
     badges: badgeList, featured: core.featuredBadges(u, badgeList),
-    duos: core.duos({ userId: u.id, limit: 3 }),
     vs, vsUser, opponents,
   });
 });

@@ -7,7 +7,6 @@
     + (rv.podium.length ? rv.podium.map((r, i) => (i + 1) + '. ' + r.pseudo + ' (' + r.points + ' pts)').join('\n') + '\n\n' : '')
     + rv.trophies.filter((t) => t.winners.length).map((t) => '- ' + t.label + ' : ' + names(t.winners) + ' (' + val(t) + ' ' + t.unit + ')').join('\n')
     + '\n\n' + rv.totals.played + ' matchs · ' + rv.totals.goals + ' buts (' + fmt.num(rv.totals.avg, 1) + '/match) · ' + rv.totals.players + ' joueurs'
-    + (rv.duos.length ? '\nMeilleur duo : ' + rv.duos[0].passer + ' → ' + rv.duos[0].scorer + ' (' + rv.duos[0].n + ' buts)' : '')
     + '\n\n' + baseUrl + '/saisons/' + s.id + '/bilan';
 %>
 <div class="split" style="margin-bottom:12px">
@@ -61,7 +60,6 @@
       <% if (rv.biggest) { %><li class="split"><span>Plus large victoire</span><a href="/m/<%= rv.biggest.slug %>"><%= rv.biggest.score_a %>–<%= rv.biggest.score_b %> · <%= fmt.dateShort(rv.biggest.date) %></a></li><% } %>
       <% if (rv.wildest) { %><li class="split"><span>Match le plus prolifique</span><a href="/m/<%= rv.wildest.slug %>"><%= rv.wildest.score_a %>–<%= rv.wildest.score_b %> · <%= fmt.dateShort(rv.wildest.date) %></a></li><% } %>
       <% if (rv.streak.best > 1) { %><li class="split"><span>Meilleure série de victoires</span><span><%= rv.streak.best %> · <%= rv.streak.players.map((p) => p.pseudo).join(', ') %></span></li><% } %>
-      <% rv.duos.forEach((d, i) => { %><li class="split"><span>Duo <%= i + 1 %></span><span><%= d.passer %> → <%= d.scorer %> · <%= d.n %> but<%= d.n > 1 ? 's' : '' %></span></li><% }) %>
       <% if (rv.totals.friendly) { %><li class="split"><span>Matchs non comptabilisés</span><span><%= rv.totals.friendly %></span></li><% } %>
       <% if (rv.totals.cancelled) { %><li class="split"><span>Matchs annulés</span><span><%= rv.totals.cancelled %></span></li><% } %>
     </ul>

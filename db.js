@@ -204,6 +204,28 @@ addColumn('goals', 'minute', 'INTEGER');
 db.exec('UPDATE goals SET assist_reg = NULL WHERE own_goal = 1 AND assist_reg IS NOT NULL');
 // Compteur informatif de CSC par joueur et par match (n'entre dans aucun calcul).
 addColumn('registrations', 'own_goals', 'INTEGER NOT NULL DEFAULT 0');
+// Passes décisives : une ligne par passe, saisies comme les buts mais sans lien avec un but précis
+// (on ne retient jamais qui a fait la passe à qui). reg_id = passeur (inscription, pour couvrir les invités).
+if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'assists'").get()) {
+  db.exec(`CREATE TABLE assists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+    team TEXT NOT NULL,
+    reg_id INTEGER REFERENCES registrations(id) ON DELETE SET NULL,
+    minute INTEGER
+  )`);
+  // Reprise de l'existant : le compteur de passes de chaque inscription fait foi (il inclut les passes
+  // importées sans but correspondant). Les liens passeur → but sont abandonnés.
+  db.exec('BEGIN');
+  const ins = db.prepare('INSERT INTO assists(match_id, team, reg_id) VALUES(?,?,?)');
+  for (const r of db.prepare('SELECT id, match_id, team FROM registrations WHERE assists > 0 AND team IS NOT NULL').all()) {
+    const n = db.prepare('SELECT assists FROM registrations WHERE id = ?').get(r.id).assists;
+    for (let i = 0; i < n; i++) ins.run(r.match_id, r.team, r.id);
+  }
+  db.exec('UPDATE goals SET assist_reg = NULL');
+  db.exec('COMMIT');
+}
+db.exec('CREATE INDEX IF NOT EXISTS idx_assists_match ON assists(match_id)');
 
 // Les matchs joués avant la v2 comptent (pas de notion de présence à l'époque).
 db.exec('UPDATE matches SET counted = 1 WHERE counted IS NULL AND score_a IS NOT NULL AND score_b IS NOT NULL');
