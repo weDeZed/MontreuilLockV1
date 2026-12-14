@@ -126,8 +126,8 @@
         <% if (r.team) { %><span class="pill-<%= r.team.toLowerCase() %>"><%= r.team %></span><% } %>
         <span class="r">
           <small class="muted"><%= new Date(r.registered_at).toLocaleString('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }) %></small>
-          <% if (!played) { %>
-          <form method="post" action="/orga/matchs/<%= m.id %>/retirer" class="inline" data-confirm="Retirer <%= r.pseudo %> du match ?">
+          <% if (!m.cancelled) { %>
+          <form method="post" action="/orga/matchs/<%= m.id %>/retirer" class="inline" data-confirm="Retirer <%= r.pseudo %> du match ?<%= played ? ' Ses buts, passes et sa présence sur ce match seront supprimés.' : '' %>">
             <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="reg_id" value="<%= r.id %>">
             <button class="btn ghost small" title="Retirer" aria-label="Retirer <%= r.pseudo %>"><svg class="ico-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
           </form>
@@ -136,8 +136,9 @@
       </li>
     <% }) %>
   </ol>
-  <% if (!played && !m.cancelled) { %>
+  <% if (!m.cancelled) { %>
   <hr class="sep">
+  <% if (played) { %><p class="hint">Match passé : tu peux encore corriger la liste. Un joueur ajouté ici doit être placé dans une équipe (section Équipes ou « Ajouter un remplaçant » sur la feuille), puis la feuille de match remise à jour.</p><% } %>
   <form method="post" action="/orga/matchs/<%= m.id %>/ajouter">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <h3>Ajouter manuellement</h3>
@@ -242,16 +243,23 @@
       </div>
     <% }) %>
 
-    <h3 style="margin-top:20px">Buts</h3>
-    <p class="hint" style="margin-top:0">Un but par ligne. Un CSC est accordé à l’équipe adverse de son auteur et ne compte ni comme but, ni comme passe, ni en points.</p>
+    <h3 style="margin-top:20px">Buts et passes décisives</h3>
+    <p class="hint" style="margin-top:0">Une ligne par but et une ligne par passe décisive, dans l’ordre que tu veux : pas besoin de savoir qui a fait la passe à qui. Un CSC est accordé à l’équipe adverse de son auteur et ne compte ni comme but, ni en points.</p>
     <div class="goal-rows" id="goalRows">
-      <% events.forEach((e) => { %>
-        <%- include('goal-row', { t, g: { own: e.own_goal, team: e.team, scorer: e.scorer_reg || '', assist: e.assist_reg || '', minute: e.minute } }) %>
+      <% const rows = [
+           ...events.map((e) => ({ mode: e.own_goal ? 'csc' : 'but', team: e.team, who: e.scorer_reg || '', minute: e.minute })),
+           ...passes.map((p) => ({ mode: 'passe', team: p.team, who: p.reg_id || '', minute: p.minute })),
+         ];
+         rows.forEach((g) => { %>
+        <%- include('goal-row', { t, g }) %>
       <% }) %>
     </div>
     <% if (events.some((e) => e.own_goal && !e.scorer_reg)) { %><div class="alert warn" style="margin-top:8px">Un CSC enregistré avant la mise à jour n’a pas d’auteur : choisis-le avant d’enregistrer.</div><% } %>
-    <button type="button" class="btn ghost small" data-add-goal style="margin-top:8px">+ Ajouter un but</button>
-    <template id="goalTpl"><%- include('goal-row', { t, g: { own: 0, team: 'A', scorer: '', assist: '', minute: '' } }) %></template>
+    <div class="btn-row" style="margin-top:8px">
+      <button type="button" class="btn ghost small" data-add-goal="but">+ Ajouter un but</button>
+      <button type="button" class="btn ghost small" data-add-goal="passe">+ Ajouter une passe décisive</button>
+    </div>
+    <template id="goalTpl"><%- include('goal-row', { t, g: { mode: 'but', team: 'A', who: '', minute: '' } }) %></template>
     <script type="application/json" id="sheetPlayers"><%- fmt.jsonScript(t.all.map((r) => ({ id: r.id, name: r.pseudo + (r.is_guest ? ' (invité)' : ''), team: r.team }))) %></script>
 
     <button class="btn lime block" style="margin-top:16px"><%= played ? 'Mettre à jour la feuille' : 'Enregistrer la feuille de match' %></button>
@@ -317,6 +325,23 @@
       </form>
     <% } %>
     <p style="margin-top:10px"><a href="/v/<%= m.vote_slug %>">Voir la page publique des résultats</a></p>
+  <% } %>
+  <% if (played && m.counted && m.vote_status !== 'open') { const eligible = t.all.filter((r) => r.present && r.user_id); %>
+    <details class="mvp-fix" style="margin-top:14px" <%= m.vote_status === 'closed' && (!m.mvp_id || !m.dmvp_id) && !(ties && (ties.mvp || ties.dmvp)) ? 'open' : '' %>>
+      <summary>Corriger les MVP<%= m.vote_status === 'none' ? ' sans vote' : '' %></summary>
+      <p class="hint">Pour corriger un match passé : remplace le résultat du vote. Les badges sont recalculés.</p>
+      <form method="post" action="/orga/matchs/<%= m.id %>/vote" data-confirm="Remplacer les MVP de ce match ?">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="row2">
+          <% [['mvp', 'MVP', m.mvp_id], ['dmvp', 'MVP défensif', m.dmvp_id]].forEach(([k, label, cur]) => { %>
+            <div class="field"><label for="fix-<%= k %>"><%= label %></label>
+              <select id="fix-<%= k %>" name="<%= k %>"><option value="">Aucun</option><% eligible.forEach((r) => { %><option value="<%= r.user_id %>" <%= cur === r.user_id ? 'selected' : '' %>><%= r.team %> · <%= r.pseudo %></option><% }) %></select>
+            </div>
+          <% }) %>
+        </div>
+        <button class="btn ghost" name="action" value="override">Enregistrer les MVP</button>
+      </form>
+    </details>
   <% } %>
 </div>
 

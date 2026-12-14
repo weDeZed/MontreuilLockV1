@@ -20,7 +20,7 @@ if (process.argv.includes('--retirer')) {
   tx(() => {
     for (const id of ids) {
       run('UPDATE goals SET scorer_reg = NULL WHERE scorer_reg IN (SELECT id FROM registrations WHERE user_id = ?)', id);
-      run('UPDATE goals SET assist_reg = NULL WHERE assist_reg IN (SELECT id FROM registrations WHERE user_id = ?)', id);
+      run('DELETE FROM assists WHERE reg_id IN (SELECT id FROM registrations WHERE user_id = ?)', id);
       for (const t of ['registrations', 'season_members', 'sessions', 'password_resets', 'votes', 'mvp_candidates', 'incidents']) {
         try { run(`DELETE FROM ${t} WHERE user_id = ?`, id); } catch (e) { /* colonne absente */ }
       }

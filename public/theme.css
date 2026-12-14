@@ -529,6 +529,8 @@ tr.cut td { border-bottom: 1px solid rgba(255, 255, 255, .25); }
 .gl-sub { margin-top: 2px; font-size: 12px; color: var(--c-text-2); }
 .gl-sub a { color: var(--c-text-2); font-weight: 400; }
 .gl-lbl { font-family: var(--f-mono); font-size: 9px; letter-spacing: var(--t-mono-track); text-transform: uppercase; color: var(--c-text-3); margin-right: 4px; }
+.gl-passes { margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--c-line); font-size: 13px; color: var(--c-text-2); line-height: 1.6; }
+.gl-passes a { color: #fff; }
 .gl-min { margin-left: auto; padding-left: 8px; font-family: var(--f-mono); font-size: 11px; color: var(--c-text-3); white-space: nowrap; }
 .gl.og .gl-ball { stroke: #F09595; }
 .gl.og .gl-name > a, .gl.og .gl-name > .guest { opacity: .7; }
@@ -545,12 +547,13 @@ tr.cut td { border-bottom: 1px solid rgba(255, 255, 255, .25); }
 .gpill:hover { color: #fff; border-color: rgba(255, 255, 255, .4); }
 .gpill[aria-pressed="true"] { background: #fff; color: #000; border-color: #fff; }
 .gpill.csc[aria-pressed="true"] { background: transparent; color: #F09595; border-color: #F09595; }
-.gr-fields { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) 72px; gap: var(--s-3) var(--s-4); align-items: end; }
-.goal-row.is-csc .gr-fields { grid-template-columns: auto minmax(0, 1fr) 72px; }
+.gr-fields { display: grid; grid-template-columns: auto minmax(0, 1fr) 72px; gap: var(--s-3) var(--s-4); align-items: end; }
+.goal-row.is-pass { border-style: dashed; }
 .gr-field { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; }
 .gr-field[hidden] { display: none; }
 .gr-lbl { font-family: var(--f-mono); font-size: 10px; letter-spacing: var(--t-mono-track); text-transform: uppercase; color: var(--c-text-3); }
 @media (max-width: 720px) {
-  .gr-fields, .goal-row.is-csc .gr-fields { grid-template-columns: 1fr 1fr; }
+  .gr-fields { grid-template-columns: minmax(0, 1fr) 72px; }
   .gr-fields > .gr-field:first-child { grid-column: 1 / -1; }
 }
+.season-pick { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; } .season-pick select { width: auto; min-width: 220px; }

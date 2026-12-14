@@ -1,39 +1,39 @@
 <%#
-  Une ligne de saisie de but. Attend : t (core.teams), g = { own, team, scorer, assist, minute }.
-  Le script de la feuille (public/app.js) reconstruit les listes quand on change de mode ou d'équipe ;
-  le rendu serveur donne déjà les bonnes listes pour l'état enregistré.
+  Une ligne de la feuille de match : un but, une passe décisive ou un CSC.
+  Attend : t (core.teams), g = { mode: 'but' | 'passe' | 'csc', team, who, minute }.
+  Le script de la feuille (public/app.js) reconstruit la liste des joueurs quand on change de type ou d'équipe ;
+  le rendu serveur donne déjà la bonne liste pour l'état enregistré.
 %>
 <% const other = (k) => (k === 'A' ? 'B' : 'A');
+   const mode = g.mode || 'but';
+   const own = mode === 'csc';
    const team = g.team || 'A';
-   const scorerTeam = g.own ? other(team) : team;
-   const label = (r) => r.pseudo + (r.is_guest ? ' (invité)' : ''); %>
-<div class="goal-row<%= g.own ? ' is-csc' : '' %>" data-goal>
-  <input type="hidden" name="g_mode" value="<%= g.own ? 'csc' : 'but' %>">
+   const whoTeam = own ? other(team) : team;
+   const label = (r) => r.pseudo + (r.is_guest ? ' (invité)' : '');
+   const whoLabel = { but: 'Buteur', passe: 'Passeur', csc: 'Auteur du CSC (équipe ' + whoTeam + ')' }[mode];
+   const whoFirst = { but: 'Choisir le buteur…', passe: 'Choisir le passeur…', csc: 'Choisir l’auteur…' }[mode]; %>
+<div class="goal-row<%= own ? ' is-csc' : '' %><%= mode === 'passe' ? ' is-pass' : '' %>" data-goal>
+  <input type="hidden" name="g_mode" value="<%= mode %>">
   <input type="hidden" name="g_team" value="<%= team %>">
   <div class="gr-top">
-    <div class="gpills" role="group" aria-label="Type de but">
-      <button type="button" class="gpill" data-mode="but" aria-pressed="<%= g.own ? 'false' : 'true' %>">But</button>
-      <button type="button" class="gpill csc" data-mode="csc" aria-pressed="<%= g.own ? 'true' : 'false' %>">Contre son camp</button>
+    <div class="gpills" role="group" aria-label="Type">
+      <button type="button" class="gpill" data-mode="but" aria-pressed="<%= mode === 'but' %>">But</button>
+      <button type="button" class="gpill" data-mode="passe" aria-pressed="<%= mode === 'passe' %>">Passe décisive</button>
+      <button type="button" class="gpill csc" data-mode="csc" aria-pressed="<%= own %>">Contre son camp</button>
     </div>
-    <button type="button" class="btn ghost small" data-remove-goal aria-label="Supprimer ce but"><svg class="ico-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    <button type="button" class="btn ghost small" data-remove-goal aria-label="Supprimer cette ligne"><svg class="ico-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
   </div>
   <div class="gr-fields">
     <div class="gr-field">
-      <span class="gr-lbl" data-team-label><%= g.own ? 'But accordé à' : 'Équipe' %></span>
+      <span class="gr-lbl" data-team-label><%= own ? 'But accordé à' : 'Équipe' %></span>
       <div class="gpills" role="group" aria-label="Équipe">
-        <% ['A', 'B'].forEach((k) => { %><button type="button" class="gpill t<%= k %>" data-team="<%= k %>" aria-pressed="<%= team === k ? 'true' : 'false' %>">Équipe <%= k %></button><% }) %>
+        <% ['A', 'B'].forEach((k) => { %><button type="button" class="gpill t<%= k %>" data-team="<%= k %>" aria-pressed="<%= team === k %>">Équipe <%= k %></button><% }) %>
       </div>
     </div>
-    <label class="gr-field"><span class="gr-lbl" data-scorer-label><%= g.own ? 'Auteur du CSC (équipe ' + scorerTeam + ')' : 'Buteur' %></span>
+    <label class="gr-field"><span class="gr-lbl" data-scorer-label><%= whoLabel %></span>
       <select name="g_scorer" required>
-        <option value=""><%= g.own ? 'Choisir l’auteur…' : 'Choisir le buteur…' %></option>
-        <% t[scorerTeam].forEach((r) => { %><option value="<%= r.id %>" <%= String(g.scorer) === String(r.id) ? 'selected' : '' %>><%= label(r) %></option><% }) %>
-      </select>
-    </label>
-    <label class="gr-field" data-assist-field <%= g.own ? 'hidden' : '' %>><span class="gr-lbl">Passeur (facultatif)</span>
-      <select name="g_assist">
-        <option value="">Sans passe</option>
-        <% if (!g.own) t[team].filter((r) => String(r.id) !== String(g.scorer)).forEach((r) => { %><option value="<%= r.id %>" <%= String(g.assist) === String(r.id) ? 'selected' : '' %>><%= label(r) %></option><% }) %>
+        <option value=""><%= whoFirst %></option>
+        <% t[whoTeam].forEach((r) => { %><option value="<%= r.id %>" <%= String(g.who) === String(r.id) ? 'selected' : '' %>><%= label(r) %></option><% }) %>
       </select>
     </label>
     <label class="gr-field gr-min"><span class="gr-lbl">Minute</span>

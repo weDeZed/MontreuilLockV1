@@ -177,20 +177,11 @@ try {
         continue;
       }
 
-      // Une ligne par but. Les passes sont rattachées aux buts de la même équipe quand c'est possible ;
-      // celles qui restent sans but correspondant comptent quand même dans les stats du passeur.
+      // Une ligne par but et une ligne par passe décisive (le tableur ne dit pas qui a fait la passe à qui).
       const goalRows = [];
-      for (const p of m.players) for (let k = 0; k < p.goals; k++) goalRows.push({ team: p.team, scorer: p.name, assist: null });
-      const pool = m.players.filter((p) => p.assists).map((p) => ({ name: p.name, team: p.team, left: p.assists }));
-      for (const g of goalRows) {
-        const a = pool.filter((x) => x.team === g.team && x.name !== g.scorer && x.left > 0).sort((x, y) => y.left - x.left)[0];
-        if (a) { g.assist = a.name; a.left--; }
-      }
-      const loose = pool.filter((x) => x.left > 0);
-      if (loose.length) warnings.push(`${m.date} : ${loose.reduce((s, x) => s + x.left, 0)} passe(s) sans but correspondant dans le tableur (${loose.map((x) => x.name + ' ×' + x.left).join(', ')}) : comptées dans les stats, sans ligne de but.`);
-      for (const g of goalRows) {
-        run('INSERT INTO goals(match_id, team, scorer_reg, assist_reg, own_goal) VALUES(?,?,?,?,0)', matchId, g.team, regOf[g.scorer], g.assist ? regOf[g.assist] : null);
-      }
+      for (const p of m.players) for (let k = 0; k < p.goals; k++) goalRows.push({ team: p.team, scorer: p.name });
+      for (const g of goalRows) run('INSERT INTO goals(match_id, team, scorer_reg, own_goal) VALUES(?,?,?,0)', matchId, g.team, regOf[g.scorer]);
+      for (const p of m.players) for (let k = 0; k < p.assists; k++) run('INSERT INTO assists(match_id, team, reg_id) VALUES(?,?,?)', matchId, p.team, regOf[p.name]);
 
       // Score = buts saisis. Si le tableur donne la victoire à l'équipe qui a moins marqué, la victoire fait foi.
       let sa = goalRows.filter((g) => g.team === 'A').length, sb = goalRows.filter((g) => g.team === 'B').length;

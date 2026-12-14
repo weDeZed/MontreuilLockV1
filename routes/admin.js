@@ -29,7 +29,11 @@ function loadMatch(req, res, next) {
 
 // ---------- Tableau de bord ----------
 router.get('/', (req, res) => {
-  const season = core.currentSeason();
+  const current = core.currentSeason();
+  const seasons = all('SELECT id, name, is_current FROM seasons ORDER BY is_current DESC, start_date DESC');
+  // ?saison=<id> : matchs d'une saison passée (pour corriger un résultat).
+  const picked = req.query.saison ? seasons.find((x) => String(x.id) === String(req.query.saison)) : null;
+  const season = picked ? core.getSeason(picked.id) : current;
   const matches = season
     ? all('SELECT * FROM matches WHERE season_id = ? ORDER BY date DESC, time DESC', season.id).map((m) => {
         m.regs = core.registrations(m.id);
@@ -45,7 +49,7 @@ router.get('/', (req, res) => {
     stadiums: get('SELECT COUNT(*) AS n FROM stadiums WHERE active = 1').n,
     pending: season ? get(`SELECT COUNT(*) AS n FROM users u WHERE u.active = 1 AND u.id NOT IN (SELECT user_id FROM season_members WHERE season_id = ?)`, season.id).n : 0,
   };
-  res.render('admin/dashboard', { title: 'Espace organisateur', season, matches, stats });
+  res.render('admin/dashboard', { title: 'Espace organisateur', season, current, seasons, matches, stats });
 });
 
 // ---------- Badges (succès) ----------
@@ -132,6 +136,7 @@ router.post('/matchs/:id/supprimer', loadMatch, (req, res) => {
     run('DELETE FROM votes WHERE match_id = ?', m.id);
     run('DELETE FROM mvp_candidates WHERE match_id = ?', m.id);
     run('DELETE FROM goals WHERE match_id = ?', m.id);
+    run('DELETE FROM assists WHERE match_id = ?', m.id);
     // Les pénalités liées à ce match sont rendues.
     for (const inc of all('SELECT * FROM incidents WHERE match_id = ?', m.id)) {
       run('UPDATE users SET penalty_left = MAX(0, penalty_left - ?) WHERE id = ?', inc.penalty, inc.user_id);
@@ -181,6 +186,7 @@ router.get('/matchs/:id', loadMatch, (req, res) => {
     season: core.getSeason(m.season_id),
     state: core.matchState(m, regs),
     events: core.goalEvents(m.id),
+    passes: core.assistEvents(m.id),
     voteParticipants: t.all.filter((r) => r.present && r.user_id),
     log: all(`SELECT a.*, u.pseudo AS actor FROM audit a LEFT JOIN users u ON u.id = a.actor_id WHERE a.match_id = ? ORDER BY a.id DESC LIMIT 30`, m.id),
   });
@@ -200,13 +206,18 @@ router.post('/matchs/:id/retirer', loadMatch, (req, res) => {
   if (!reg) return res.redirect(req.back + '#inscrits');
   tx(() => {
     run('UPDATE goals SET scorer_reg = NULL WHERE scorer_reg = ?', reg.id);
-    run('UPDATE goals SET assist_reg = NULL WHERE assist_reg = ?', reg.id);
+    run('DELETE FROM assists WHERE reg_id = ?', reg.id);
     run('DELETE FROM registrations WHERE id = ?', reg.id);
     // Retrait par l'orga : l'inscription pénalisée n'est pas consommée.
     if (reg.penalized && reg.user_id) run('UPDATE users SET penalty_left = penalty_left + 1 WHERE id = ?', reg.user_id);
+    // Les MVP ne peuvent pas être un joueur retiré du match.
+    if (req.match.mvp_id && req.match.mvp_id === reg.user_id) run('UPDATE matches SET mvp_id = NULL WHERE id = ?', req.match.id);
+    if (req.match.dmvp_id && req.match.dmvp_id === reg.user_id) run('UPDATE matches SET dmvp_id = NULL WHERE id = ?', req.match.id);
     req.log(`${reg.pseudo}${reg.user_id ? '' : ' (invité)'} retiré du match`);
   });
-  backTo(res, req.back + '#inscrits', `${reg.pseudo} retiré.`);
+  if (reg.user_id && core.isPlayed(req.match)) core.syncBadges(reg.user_id);
+  const after = core.isPlayed(req.match) ? ' Mets à jour la feuille de match si le score ou les présents changent.' : '';
+  backTo(res, req.back + '#inscrits', `${reg.pseudo} retiré.${after}`);
 });
 
 // Ajout manuel : un membre ou un invité, en retenu prioritaire, en fin de liste ou directement dans une équipe.
@@ -431,36 +442,37 @@ router.post('/matchs/:id/feuille', loadMatch, (req, res) => {
   for (const r of t.all) presence[r.id] = req.body[`present_${r.id}`] === '1';
   const byId = Object.fromEntries(t.all.map((r) => [r.id, r]));
 
-  // Buts saisis un par un. Mode « but » : équipe créditée = équipe du buteur, passeur facultatif (même équipe).
-  // Mode « csc » : l'auteur est de l'équipe adverse de l'équipe créditée, jamais de passeur.
-  const gMode = list(req.body.g_mode), gTeam = list(req.body.g_team), gScorer = list(req.body.g_scorer);
-  const gAssist = list(req.body.g_assist), gMinute = list(req.body.g_minute);
-  const goals = [];
+  // Buts et passes décisives saisis un par un, chacun sur sa ligne (g_mode) :
+  // « but » : équipe créditée = équipe du buteur ; « csc » : l'auteur est de l'équipe adverse de l'équipe créditée ;
+  // « passe » : une passe décisive, sans lien avec un but précis (elle ne change pas le score).
+  const gMode = list(req.body.g_mode), gTeam = list(req.body.g_team), gScorer = list(req.body.g_scorer), gMinute = list(req.body.g_minute);
+  const goals = [], passes = [];
   const other = (k) => (k === 'A' ? 'B' : 'A');
+  let nGoal = 0, nPass = 0;
   for (let i = 0; i < gTeam.length; i++) {
-    const n = `But n° ${i + 1}`;
+    const pass = gMode[i] === 'passe';
     const own = gMode[i] === 'csc' ? 1 : 0;
+    const n = pass ? `Passe n° ${++nPass}` : `But n° ${++nGoal}`;
     const team = gTeam[i];
     if (team !== 'A' && team !== 'B') return backTo(res, req.back + '#feuille', `${n} : choisis l’équipe.`, true);
-    const scorer = byId[parseInt(gScorer[i], 10)];
-    if (!scorer) return backTo(res, req.back + '#feuille', `${n} : choisis ${own ? 'l’auteur du CSC' : 'le buteur'}.`, true);
-    if (own && scorer.team !== other(team)) return backTo(res, req.back + '#feuille', `${n} : l’auteur d’un CSC doit être de l’équipe ${other(team)} (le but est accordé à l’équipe ${team}).`, true);
-    if (!own && scorer.team !== team) return backTo(res, req.back + '#feuille', `${n} : ${scorer.pseudo} n’est pas dans l’équipe ${team}.`, true);
-    if (!presence[scorer.id]) return backTo(res, req.back + '#feuille', `${n} : ${scorer.pseudo} est décoché « présent ».`, true);
-    let assist = null;
-    if (!own && gAssist[i]) {
-      const a = byId[parseInt(gAssist[i], 10)];
-      if (!a || a.team !== team || a.id === scorer.id) return backTo(res, req.back + '#feuille', `${n} : passeur invalide (même équipe que le buteur, et pas le buteur lui-même).`, true);
-      if (!presence[a.id]) return backTo(res, req.back + '#feuille', `${n} : ${a.pseudo} est décoché « présent ».`, true);
-      assist = a.id;
-    }
+    const who = byId[parseInt(gScorer[i], 10)];
+    if (!who) return backTo(res, req.back + '#feuille', `${n} : choisis ${pass ? 'le passeur' : own ? 'l’auteur du CSC' : 'le buteur'}.`, true);
+    if (own && who.team !== other(team)) return backTo(res, req.back + '#feuille', `${n} : l’auteur d’un CSC doit être de l’équipe ${other(team)} (le but est accordé à l’équipe ${team}).`, true);
+    if (!own && who.team !== team) return backTo(res, req.back + '#feuille', `${n} : ${who.pseudo} n’est pas dans l’équipe ${team}.`, true);
+    if (!presence[who.id]) return backTo(res, req.back + '#feuille', `${n} : ${who.pseudo} est décoché « présent ».`, true);
     let minute = null;
     if (String(gMinute[i] || '').trim()) {
       minute = parseInt(gMinute[i], 10);
       if (!Number.isInteger(minute) || minute < 1 || minute > 150) return backTo(res, req.back + '#feuille', `${n} : minute invalide (entre 1 et 150).`, true);
     }
-    goals.push({ team, scorer: scorer.id, assist, own, minute });
+    if (pass) passes.push({ team, reg: who.id, minute });
+    else goals.push({ team, scorer: who.id, own, minute });
   }
+  // Plus de passes décisives que de vrais buts dans une équipe : probablement une erreur de saisie (signalée, pas bloquée).
+  const passWarn = ['A', 'B'].map((k) => {
+    const p = passes.filter((x) => x.team === k).length, g = goals.filter((x) => x.team === k && !x.own).length;
+    return p > g ? ` Attention : équipe ${k}, ${p} passes décisives pour ${g} but${g > 1 ? 's' : ''}.` : '';
+  }).join('');
   const sa = goals.filter((g) => g.team === 'A').length;
   const sb = goals.filter((g) => g.team === 'B').length;
   const presentA = t.A.filter((r) => presence[r.id]).length;
@@ -471,11 +483,13 @@ router.post('/matchs/:id/feuille', loadMatch, (req, res) => {
   tx(() => {
     run('UPDATE matches SET score_a = ?, score_b = ?, counted = ?, reg_closed = 1, teams_published = 1 WHERE id = ?', sa, sb, counted, m.id);
     run('DELETE FROM goals WHERE match_id = ?', m.id);
-    for (const g of goals) run('INSERT INTO goals(match_id, team, scorer_reg, assist_reg, own_goal, minute) VALUES(?,?,?,?,?,?)', m.id, g.team, g.scorer, g.assist, g.own, g.minute);
+    for (const g of goals) run('INSERT INTO goals(match_id, team, scorer_reg, own_goal, minute) VALUES(?,?,?,?,?)', m.id, g.team, g.scorer, g.own, g.minute);
+    run('DELETE FROM assists WHERE match_id = ?', m.id);
+    for (const p of passes) run('INSERT INTO assists(match_id, team, reg_id, minute) VALUES(?,?,?,?)', m.id, p.team, p.reg, p.minute);
     for (const r of t.all) {
       // Stats : seuls les vrais buts comptent. Un CSC ne donne ni but, ni passe, ni point (compteur informatif à part).
       const goalsN = goals.filter((g) => !g.own && g.scorer === r.id).length;
-      const assistsN = goals.filter((g) => !g.own && g.assist === r.id).length;
+      const assistsN = passes.filter((p) => p.reg === r.id).length;
       const ownN = goals.filter((g) => g.own && g.scorer === r.id).length;
       run('UPDATE registrations SET present = ?, goals = ?, assists = ?, own_goals = ? WHERE id = ?', presence[r.id] ? 1 : 0, goalsN, assistsN, ownN, r.id);
       if (!r.user_id) continue;
@@ -485,7 +499,7 @@ router.post('/matchs/:id/feuille', loadMatch, (req, res) => {
     req.log(`Feuille de match ${core.isPlayed(m) ? 'modifiée' : 'saisie'} : A ${sa} – ${sb} B (${presentA} contre ${presentB}${counted ? '' : ', non comptabilisé'})`);
   });
 
-  let msg = `Feuille enregistrée : A ${sa} – ${sb} B.`;
+  let msg = `Feuille enregistrée : A ${sa} – ${sb} B.${passWarn}`;
   if (!counted) msg += ` Match à ${presentA} contre ${presentB} : il ne compte pas pour les stats ni le classement.`;
   const absents = t.all.filter((r) => !presence[r.id] && r.user_id).length;
   if (absents) msg += ` ${absents} absent${absents > 1 ? 's' : ''} non prévenu${absents > 1 ? 's' : ''} : priorité réduite.`;
@@ -544,6 +558,25 @@ router.post('/matchs/:id/vote', loadMatch, (req, res) => {
     const tie = !fresh.mvp_id || !fresh.dmvp_id;
     req.log(`Vote MVP clos${fresh.mvp_id ? ' — MVP : ' + core.userName(fresh.mvp_id).pseudo : ''}${fresh.dmvp_id ? ' — MVP déf. : ' + core.userName(fresh.dmvp_id).pseudo : ''}${tie ? ' — égalité à départager' : ''}`);
     return backTo(res, req.back + '#vote', tie ? 'Vote clos. Égalité : départage les candidats ci-dessous.' : 'Vote clos, MVP désignés.');
+  }
+  if (action === 'override') {
+    // Correction d'un match passé : l'organisateur fixe directement les MVP (ou les retire), quel que soit le vote.
+    if (!core.isPlayed(m) || !m.counted) return backTo(res, req.back + '#vote', 'Pas de MVP pour un match non joué ou non comptabilisé.', true);
+    if (m.vote_status === 'open') return backTo(res, req.back + '#vote', 'Clôture d’abord le vote en cours.', true);
+    const eligible = new Set(all('SELECT user_id FROM registrations WHERE match_id = ? AND present = 1 AND user_id IS NOT NULL AND team IS NOT NULL', m.id).map((x) => x.user_id));
+    const pick = {};
+    for (const k of ['mvp', 'dmvp']) {
+      const v = String(req.body[k] || '');
+      pick[k] = v ? parseInt(v, 10) : null;
+      if (pick[k] && !eligible.has(pick[k])) return backTo(res, req.back + '#vote', 'Le MVP doit être un membre présent sur la feuille de match.', true);
+    }
+    const before = [m.mvp_id, m.dmvp_id].filter(Boolean);
+    run('UPDATE matches SET mvp_id = ?, dmvp_id = ? WHERE id = ?', pick.mvp, pick.dmvp, m.id);
+    core.syncMatchBadges(m.id);
+    for (const id of before) core.syncBadges(id);
+    const name = (id) => (id ? core.userName(id).pseudo : 'aucun');
+    req.log(`MVP corrigés par un organisateur — MVP : ${name(pick.mvp)}, MVP déf. : ${name(pick.dmvp)}`);
+    return backTo(res, req.back + '#vote', 'MVP mis à jour.');
   }
   if (action === 'tiebreak') {
     if (m.vote_status !== 'closed') return res.redirect(req.back);

@@ -1,5 +1,16 @@
 <%- include('../partials/head') %>
 <%- include('../partials/orga-tabs', { active: 'matchs' }) %>
+<% const past = season && (!current || season.id !== current.id); %>
+<% if (seasons.length > 1 || (!current && seasons.length)) { %>
+  <form method="get" class="season-pick" style="margin-bottom:16px">
+    <label for="saison" style="margin:0">Saison affichée</label>
+    <select id="saison" name="saison" onchange="this.form.submit()">
+      <% if (!current) { %><option value="">Aucune saison en cours</option><% } %>
+      <% seasons.forEach((x) => { %><option value="<%= x.id %>" <%= season && season.id === x.id ? 'selected' : '' %>><%= x.name %><%= x.is_current ? ' (en cours)' : '' %></option><% }) %>
+    </select>
+    <noscript><button class="btn ghost small">Voir</button></noscript>
+  </form>
+<% } %>
 <% if (!season) { %>
   <div class="card" style="text-align:center">
     <h2>Aucune saison en cours</h2>
@@ -7,11 +18,11 @@
     <a class="btn" href="/orga/saisons">Créer une saison</a>
   </div>
 <% } else { %>
-  <% if (stats.pending) { %><div class="alert warn"><%= stats.pending %> compte<%= stats.pending > 1 ? 's' : '' %> en attente d’inscription à la saison. <a href="/orga/membres?filtre=hors-saison">Inscrire →</a></div><% } %>
+  <% if (stats.pending && !past) { %><div class="alert warn"><%= stats.pending %> compte<%= stats.pending > 1 ? 's' : '' %> en attente d’inscription à la saison. <a href="/orga/membres?filtre=hors-saison">Inscrire →</a></div><% } %>
   <% if (!stats.stadiums) { %><div class="alert warn">Ajoute au moins un stade avant de créer un match. <a href="/orga/stades">Gérer les stades →</a></div><% } %>
   <div class="card split">
     <div><strong><%= season.name %></strong><br><small><%= stats.seasonMembers %> joueurs inscrits à la saison · <%= stats.members %> comptes actifs</small></div>
-    <a class="btn lime" href="/orga/matchs/nouveau">+ Nouveau match</a>
+    <% if (past) { %><span class="badge closed">Saison terminée · corrections possibles</span><% } else { %><a class="btn lime" href="/orga/matchs/nouveau">+ Nouveau match</a><% } %>
   </div>
   <div class="card">
     <h2>Matchs de la saison</h2>

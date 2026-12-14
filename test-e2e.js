@@ -257,16 +257,16 @@ function sheetPlayers(html) {
   ok(guest && guest.name === 'Karim', 'l’invité est repéré sur la feuille de match');
   // Un CSC est accordé à l'équipe adverse de son auteur : ici un joueur de A marque contre son camp, but pour B.
   const ownGoalAuthor = A[2];
-  r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], { g_mode: ['csc'], g_team: ['A'], g_scorer: [ownGoalAuthor.id], g_assist: [''], g_minute: [''] }));
+  r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], { g_mode: ['csc'], g_team: ['A'], g_scorer: [ownGoalAuthor.id], g_minute: [''] }));
   ok(r.loc.includes('err=') && dec(r.loc).includes('équipe B'), 'CSC refusé si son auteur est dans l’équipe créditée');
-  r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], { g_mode: ['but'], g_team: ['A'], g_scorer: [''], g_assist: [''], g_minute: [''] }));
+  r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], { g_mode: ['but'], g_team: ['A'], g_scorer: [''], g_minute: [''] }));
   ok(r.loc.includes('err=') && dec(r.loc).includes('buteur'), 'but refusé sans buteur');
   const goals = {
-    g_mode: ['but', 'but', 'but', 'csc', 'but'],
-    g_team: ['A', 'A', 'A', 'B', guestTeam],
-    g_scorer: [scorer.id, scorer.id, passer.id, ownGoalAuthor.id, guest.id],
-    g_assist: [passer.id, passer.id, '', scorer.id, ''], // passe sur le CSC : ignorée
-    g_minute: ['12', '30', '', '55', ''],
+    // Les passes décisives sont des lignes à part, sans lien avec un but précis, et ne changent pas le score.
+    g_mode: ['but', 'passe', 'but', 'but', 'csc', 'passe', 'but'],
+    g_team: ['A', 'A', 'A', 'A', 'B', 'A', guestTeam],
+    g_scorer: [scorer.id, passer.id, scorer.id, passer.id, ownGoalAuthor.id, passer.id, guest.id],
+    g_minute: ['12', '', '30', '', '55', '', ''],
   };
   const expScore = guestTeam === 'A' ? 'A 4 – 1 B' : 'A 3 – 2 B';
   r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], goals));
@@ -277,6 +277,7 @@ function sheetPlayers(html) {
   ok((r.text.match(/<div class="gl[ "]/g) || []).length === 5, 'résultat : une ligne par but (pas de regroupement ×2)');
   ok(new RegExp(`<div class="gl og">[^]*?>${ownGoalAuthor.name}</a> <span class="og-pill">CSC</span></div>[^]*?Joueur de l’équipe A`).test(r.text), 'résultat : CSC avec son auteur, la pilule et son équipe');
   ok(r.text.includes(`<span class="gl-min">12'</span>`), 'résultat : minute affichée');
+  ok(new RegExp(`<div class="gl-passes">[^]*?>${passer.name}</a> ×2`).test(r.text), 'résultat : passes décisives listées sous les buts de l’équipe (×2)');
   ok(/<div class="gl-name"><span class="guest">Karim <span class="guest-tag"/.test(r.text), 'le but de l’invité s’affiche dans le résultat, avec l’étiquette');
   ok(r.text.includes('ne comptent pas au classement'), 'mention : stats des invités hors classement');
   r = await anon.get('/joueur/' + ownGoalAuthor.name);
@@ -316,6 +317,23 @@ function sheetPlayers(html) {
   r = await anon.get('/');
   ok(new RegExp(`<li class="rk-top1">\\s*<span class="t5-rk"><span class="rk-n">01</span></span>\\s*<span class="t5-who"><a[^>]*>${scorer.name}</a><span class="leader">Leader</span>`).test(r.text), 'accueil : top 5 avec le 1er en « 01 » et le label Leader');
   ok(!r.text.includes('class="medal'), 'accueil : plus de petits cercles dans le top 5');
+
+  // Correction d'un match passé : l'orga remplace les MVP après le vote clos, puis les remet
+  r = await orga.get('/orga/matchs/' + matchId);
+  ok(r.text.includes('Corriger les MVP'), 'match passé : formulaire « Corriger les MVP »');
+  const passerUserId = new RegExp(`<option value="(\\d+)"[^>]*>A · ${passer.name}</option>`).exec(r.text);
+  ok(!!passerUserId, 'correction MVP : les présents sont proposés');
+  r = await orga.post(`/orga/matchs/${matchId}/vote`, { action: 'override', mvp: passerUserId && passerUserId[1], dmvp: '' });
+  ok(dec(r.loc).includes('MVP mis à jour'), 'MVP corrigés par l’orga après le vote');
+  r = await anon.get('/classement');
+  ok(row(passer.name) && row(passer.name).pts === 8 && row(scorer.name).pts === 5, `classement recalculé après correction (${JSON.stringify([row(passer.name), row(scorer.name)])})`);
+  r = await orga.post(`/orga/matchs/${matchId}/vote`, { action: 'override', mvp: '999999', dmvp: '' });
+  ok(r.loc.includes('err='), 'MVP refusé s’il n’est pas présent sur la feuille');
+  await orga.post(`/orga/matchs/${matchId}/vote`, { action: 'override', mvp: scorerUserId, dmvp: scorerUserId });
+  r = await anon.get('/classement');
+  ok(row(scorer.name) && row(scorer.name).pts === 11, 'MVP remis : buteur de nouveau à 11 points');
+  r = await orga.get('/orga/matchs/' + matchId);
+  ok(r.text.includes(`/orga/matchs/${matchId}/retirer`) && r.text.includes('Match passé : tu peux encore corriger la liste'), 'match passé : inscrits encore modifiables');
 
   // Pénalités : match 2, l'absent et le désisté tardif s'inscrivent en premier
   await orga.get('/orga');
@@ -375,7 +393,7 @@ function sheetPlayers(html) {
 
   // Pages stats
   r = await anon.get('/joueur/' + scorer.name);
-  ok(r.text.includes('Doublé') && r.text.includes('Duos passeur') && r.text.includes(`${passer.name}</a> → <a`), 'fiche joueur : badges et duo passeur → buteur');
+  ok(r.text.includes('Doublé') && !r.text.includes('Duos passeur'), 'fiche joueur : badges, plus de duos passeur → buteur');
   r = await anon.get(`/joueur/${scorer.name}?vs=${passer.name}`);
   ok(r.text.includes(`Avec ${passer.name} (1)`), 'face-à-face entre deux joueurs');
   await orga.get('/orga/saisons');
@@ -389,6 +407,8 @@ function sheetPlayers(html) {
   // Nouvelle saison avec réinscription d'office, puis retrait d'un joueur
   r = await orga.post('/orga/saisons', { name: 'Saison 2', start_date: inDays(201), end_date: inDays(566), carry_over: '1' });
   ok(dec(r.loc).includes('26 joueurs de la saison précédente réinscrits'), 'nouvelle saison : joueurs précédents réinscrits d’office');
+  r = await orga.get('/orga?saison=1');
+  ok(r.text.includes('Saison terminée') && r.text.includes(`/orga/matchs/${matchId}"`), 'espace orga : matchs d’une saison passée accessibles');
   r = await orga.get('/orga/membres');
   const someId = new RegExp(`/orga/membres/(\\d+)/saison"[^>]*data-confirm="Retirer ${players[2].name} de la saison`).exec(r.text);
   ok(!!someId, 'bouton « Retirer de la saison »');

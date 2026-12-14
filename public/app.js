@@ -60,7 +60,7 @@
   }
 
 
-  // Feuille de match : buts un par un (BUT / CONTRE SON CAMP), score et format en direct.
+  // Feuille de match : buts et passes décisives un par un (BUT / PASSE / CONTRE SON CAMP), score et format en direct.
   var sheet = document.getElementById('sheet');
   if (sheet) {
     var teamSize = 11;
@@ -73,27 +73,30 @@
       list.forEach(function (p) { sel.appendChild(new Option(p.name, String(p.id))); });
       sel.value = list.some(function (p) { return String(p.id) === keep; }) ? keep : '';
     };
-    // Met une ligne en cohérence : en mode BUT le buteur et le passeur sont de l'équipe choisie ;
-    // en mode CSC l'auteur est de l'équipe adverse et il n'y a pas de passeur.
+    // Met une ligne en cohérence avec son type : BUT et PASSE → joueur de l'équipe choisie ;
+    // CSC → auteur de l'équipe adverse (le but est accordé à l'équipe choisie).
+    var WHO = { but: ['Buteur', 'Choisir le buteur…'], passe: ['Passeur', 'Choisir le passeur…'], csc: ['Auteur du CSC', 'Choisir l’auteur…'] };
     var syncRow = function (row) {
-      var own = row.querySelector('[name=g_mode]').value === 'csc';
+      var mode = row.querySelector('[name=g_mode]').value;
+      var own = mode === 'csc';
       var team = row.querySelector('[name=g_team]').value;
-      var scorerTeam = own ? other(team) : team;
+      var whoTeam = own ? other(team) : team;
       row.classList.toggle('is-csc', own);
-      row.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String((b.dataset.mode === 'csc') === own)); });
+      row.classList.toggle('is-pass', mode === 'passe');
+      row.querySelectorAll('[data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.mode === mode)); });
       row.querySelectorAll('[data-team]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.team === team)); });
       row.querySelector('[data-team-label]').textContent = own ? 'But accordé à' : 'Équipe';
-      row.querySelector('[data-scorer-label]').textContent = own ? 'Auteur du CSC (équipe ' + scorerTeam + ')' : 'Buteur';
+      row.querySelector('[data-scorer-label]').textContent = WHO[mode][0] + (own ? ' (équipe ' + whoTeam + ')' : '');
       var sc = row.querySelector('[name=g_scorer]');
-      fillSelect(sc, own ? 'Choisir l’auteur…' : 'Choisir le buteur…', players.filter(function (p) { return p.team === scorerTeam; }), sc.value);
-      var as = row.querySelector('[name=g_assist]');
-      var field = row.querySelector('[data-assist-field]');
-      field.hidden = own;
-      fillSelect(as, 'Sans passe', own ? [] : players.filter(function (p) { return p.team === team && String(p.id) !== sc.value; }), own ? '' : as.value);
+      fillSelect(sc, WHO[mode][1], players.filter(function (p) { return p.team === whoTeam; }), sc.value);
     };
     var refresh = function () {
       ['A', 'B'].forEach(function (k) {
-        document.getElementById('live' + k).textContent = sheet.querySelectorAll('#goalRows [name=g_team][value=' + k + ']').length;
+        var n = 0;
+        sheet.querySelectorAll('#goalRows [data-goal]').forEach(function (row) {
+          if (row.querySelector('[name=g_mode]').value !== 'passe' && row.querySelector('[name=g_team]').value === k) n++;
+        });
+        document.getElementById('live' + k).textContent = n;
       });
       var pa = sheet.querySelectorAll('.presence[data-team=A] input:checked').length;
       var pb = sheet.querySelectorAll('.presence[data-team=B] input:checked').length;
@@ -109,10 +112,12 @@
       var team = e.target.closest('[data-team]');
       if (row && mode) { row.querySelector('[name=g_mode]').value = mode.dataset.mode; syncRow(row); refresh(); return; }
       if (row && team) { row.querySelector('[name=g_team]').value = team.dataset.team; syncRow(row); refresh(); return; }
-      if (e.target.closest('[data-add-goal]')) {
+      var add = e.target.closest('[data-add-goal]');
+      if (add) {
         var list = document.getElementById('goalRows');
         list.appendChild(document.getElementById('goalTpl').content.cloneNode(true));
         var added = list.lastElementChild;
+        added.querySelector('[name=g_mode]').value = add.dataset.addGoal || 'but';
         syncRow(added); refresh();
         added.querySelector('[name=g_scorer]').focus();
         return;

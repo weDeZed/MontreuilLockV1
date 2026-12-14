@@ -5,7 +5,7 @@
   <div class="s"><%= m.score_a %> — <%= m.score_b %></div>
   <div class="t B <%= s.winner === 'B' ? 'win' : '' %>">Équipe B</div>
 </div>
-<% if (s.events.length) {
+<% if (s.events.length || s.passes.length) {
      const ball = '<svg class="gl-ball" viewBox="0 0 24 24" aria-hidden="true">' + badge.ICONS.ball + '</svg>';
      const who = (name, uid, guest) => fmt.plink({ pseudo: name, user_id: uid, is_guest: guest }); %>
 <div class="goal-cols">
@@ -18,14 +18,18 @@
             <div class="gl-name"><% if (e.scorer) { %><%- who(e.scorer, e.scorer_uid, e.scorer_guest) %><% } else { %><span class="muted">Auteur non renseigné</span><% } %><% if (e.own_goal) { %> <span class="og-pill">CSC</span><% } %></div>
             <% if (e.own_goal) { %>
               <div class="gl-sub">Joueur de l’équipe <%= e.scorer_team || (k === 'A' ? 'B' : 'A') %></div>
-            <% } else if (e.assister) { %>
-              <div class="gl-sub"><span class="gl-lbl">Passe</span> <%- who(e.assister, e.assist_uid, e.assist_guest) %></div>
             <% } %>
           </div>
           <% if (e.minute) { %><span class="gl-min"><%= e.minute %>'</span><% } %>
         </div>
       <% }) %>
       <% if (!list.length) { %><div class="gl-none">—</div><% } %>
+      <% const pl = s.passesBy[k]; if (pl.length) {
+           const grouped = []; pl.forEach((p) => { const g = grouped.find((x) => x.passer === p.passer); if (g) g.n++; else grouped.push({ ...p, n: 1 }); }); %>
+        <div class="gl-passes"><span class="gl-lbl">Passes déc.</span>
+          <% grouped.forEach((p, i) => { %><%= i ? ', ' : '' %><%- p.passer ? who(p.passer, p.passer_uid, p.passer_guest) : '<span class="muted">?</span>' %><%= p.n > 1 ? ' ×' + p.n : '' %><% }) %>
+        </div>
+      <% } %>
     </div>
   <% }) %>
 </div>
