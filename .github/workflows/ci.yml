@@ -1,20 +1,10 @@
-# Intégration et déploiement continus.
-# 1. Tests      (chaque push et pull request) : installation et tests de bout en bout (npm test).
-# 2. Image      (après les tests) : construit l'image Docker et la démarre comme Pterodactyl pour vérifier
-#               que le site répond. Sur main uniquement : publication sur Docker Hub (étiquettes <sha> et latest).
-# 3. Déploiement (sur main, si tout passe) : sauvegarde du serveur Pterodactyl, passage du serveur sur la
-#               nouvelle image, redémarrage (Pterodactyl télécharge l'image), vérification ; en cas d'échec,
-#               retour automatique à l'image précédente.
-# Variable à créer dans GitHub (Settings → Secrets and variables → Actions → onglet Variables) :
-#   DOCKERHUB_USERNAME       ton nom d'utilisateur Docker Hub (l'image sera <utilisateur>/montreuil-lock)
-# Secrets à créer dans GitHub (Settings → Secrets and variables → Actions → onglet Secrets) :
-#   DOCKERHUB_TOKEN          jeton d'accès Docker Hub (Account settings → Personal access tokens, Read & Write)
-#   PTERODACTYL_URL          adresse du panel, ex. https://panel.exemple.com (sans / à la fin)
-#   PTERODACTYL_API_KEY      clé API client « ptlc_… » (panel → compte → API Credentials)
-#   PTERODACTYL_APP_API_KEY  clé API application « ptla_… » (panel admin → Application API),
-#                            droits Servers : Read & Write (nécessaire pour changer l'image du serveur)
-#   PTERODACTYL_SERVER_ID    identifiant court du serveur (les 8 caractères dans l'URL /server/xxxxxxxx)
-name: CI
+# Pipeline principale : enchaîne les trois étapes, chacune décrite dans son propre fichier.
+#   tests.yml   Tests unitaires + tests de bout en bout   (chaque push et pull request)
+#   docker.yml  Construction et test de l'image Docker    (après les tests ; publiée sur Docker Hub depuis main)
+#   deploy.yml  Déploiement de l'image sur Pterodactyl    (main uniquement, si tout est vert)
+# Réglages GitHub (Settings → Secrets and variables → Actions) : voir le README, section
+# « Intégration et déploiement continus ».
+name: CI/CD
 
 on:
   push:
@@ -22,210 +12,32 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Un nouveau push sur une branche annule le run en cours de cette branche ; jamais sur main.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
 jobs:
-  test:
+  tests:
     name: Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
+    uses: ./.github/workflows/tests.yml
 
   image:
     name: Image Docker
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    outputs:
-      image: ${{ steps.name.outputs.image }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Nom de l'image
-        id: name
-        env:
-          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
-        run: |
-          # Docker Hub n'accepte que des minuscules. Sans la variable (ex. fork), l'image reste locale.
-          if [ -n "$DOCKERHUB_USERNAME" ]; then repo="docker.io/${DOCKERHUB_USERNAME,,}/montreuil-lock"; else repo="montreuil-lock"; fi
-          echo "repo=$repo" >> "$GITHUB_OUTPUT"
-          echo "image=$repo:${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-
-      - name: Construire l'image
-        run: |
-          docker build \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            -t "${{ steps.name.outputs.image }}" .
-
-      # Démarre l'image comme Wings (Pterodactyl) : utilisateur imposé, disque monté sur /home/container,
-      # port fourni par SERVER_PORT. Le site doit répondre et créer sa base sur le disque monté.
-      - name: Tester l'image (comme sur Pterodactyl)
-        run: |
-          set -euo pipefail
-          disk=$(mktemp -d) && chmod 777 "$disk"
-          docker run -d --name smoke --user 988:988 -v "$disk:/home/container" -e SERVER_PORT=8080 -p 8080:8080 \
-            "${{ steps.name.outputs.image }}"
-          for i in $(seq 1 30); do
-            if curl -sf http://localhost:8080/ -o page.html; then break; fi
-            sleep 1
-          done
-          docker logs smoke
-          grep -q "Montreuil Lock" page.html || { echo "::error::Le site ne répond pas dans le conteneur."; exit 1; }
-          test -f "$disk/data/asso.db" || { echo "::error::La base n'a pas été créée sur le disque du serveur."; exit 1; }
-          docker stop -t 10 smoke > /dev/null
-          docker logs smoke | grep -q "Arrêt du site" || { echo "::error::Le site ne s'arrête pas proprement."; exit 1; }
-          echo "Image OK : démarrage, base sur le disque monté, arrêt propre."
-
-      - name: Publier l'image sur Docker Hub
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
-            echo "::error::Variable DOCKERHUB_USERNAME ou secret DOCKERHUB_TOKEN manquant (Settings → Secrets and variables → Actions)."
-            exit 1
-          fi
-          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
-          docker tag "${{ steps.name.outputs.image }}" "${{ steps.name.outputs.repo }}:latest"
-          docker push "${{ steps.name.outputs.image }}"
-          docker push "${{ steps.name.outputs.repo }}:latest"
-          echo "Publiée : ${{ steps.name.outputs.image }}"
+    needs: tests
+    uses: ./.github/workflows/docker.yml
+    with:
+      push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    secrets: inherit
 
   deploy:
-    name: Déploiement Pterodactyl
-    needs: [test, image]
+    name: Déploiement
+    needs: image
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # Un seul déploiement à la fois : un nouveau push attend la fin du précédent.
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
-    env:
-      PANEL: ${{ secrets.PTERODACTYL_URL }}
-      KEY: ${{ secrets.PTERODACTYL_API_KEY }}
-      APP_KEY: ${{ secrets.PTERODACTYL_APP_API_KEY }}
-      SERVER: ${{ secrets.PTERODACTYL_SERVER_ID }}
-      IMAGE: ${{ needs.image.outputs.image }}
-    steps:
-      - name: Vérifier les secrets
-        run: |
-          if [ -z "$PANEL" ] || [ -z "$KEY" ] || [ -z "$APP_KEY" ] || [ -z "$SERVER" ]; then
-            echo "::error::Secrets Pterodactyl manquants (PTERODACTYL_URL, PTERODACTYL_API_KEY, PTERODACTYL_APP_API_KEY, PTERODACTYL_SERVER_ID)."
-            exit 1
-          fi
-
-      # Pterodactyl télécharge l'image sans identifiants : le dépôt Docker Hub doit être public.
-      - name: Vérifier que l'image est téléchargeable par Pterodactyl
-        run: |
-          if ! docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
-            echo "::error::Image $IMAGE introuvable sans connexion. Rends le dépôt public : hub.docker.com → Repositories → montreuil-lock → Settings → Visibility → Public."
-            exit 1
-          fi
-          echo "Image accessible : $IMAGE"
-
-      - name: Sauvegarder le serveur (base de données comprise)
-        run: |
-          set -euo pipefail
-          api() { curl -sS --fail-with-body -H "Authorization: Bearer $KEY" -H "Accept: Application/vnd.pterodactyl.v1+json" -H "Content-Type: application/json" "$@"; }
-          base="$PANEL/api/client/servers/$SERVER"
-
-          limit=$(api "$base" | jq '.attributes.feature_limits.backups')
-          if [ "$limit" = "0" ]; then
-            echo "::warning::Ce serveur n'autorise aucune sauvegarde Pterodactyl : déploiement sans sauvegarde."
-            exit 0
-          fi
-          # Limite atteinte : on supprime la plus ancienne sauvegarde automatique (nom « ci-… », non verrouillée).
-          backups=$(api "$base/backups")
-          count=$(echo "$backups" | jq '.data | length')
-          if [ "$count" -ge "$limit" ]; then
-            oldest=$(echo "$backups" | jq -r '[.data[].attributes | select((.name | startswith("ci-")) and (.is_locked | not))] | sort_by(.created_at) | .[0].uuid // empty')
-            if [ -z "$oldest" ]; then
-              echo "::error::Limite de $limit sauvegarde(s) atteinte et aucune sauvegarde « ci-… » à supprimer. Supprime une sauvegarde dans le panel."
-              exit 1
-            fi
-            echo "Limite atteinte : suppression de l'ancienne sauvegarde $oldest"
-            api -X DELETE "$base/backups/$oldest" > /dev/null
-          fi
-
-          name="ci-$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
-          uuid=$(api -X POST "$base/backups" -d "{\"name\":\"$name\"}" | jq -r '.attributes.uuid')
-          echo "Sauvegarde $name lancée ($uuid)"
-          # Attend la fin de la sauvegarde (10 min max) avant de changer d'image.
-          for i in $(seq 1 120); do
-            b=$(api "$base/backups/$uuid")
-            if [ "$(echo "$b" | jq -r '.attributes.completed_at')" != "null" ]; then
-              if [ "$(echo "$b" | jq -r '.attributes.is_successful')" = "true" ]; then echo "Sauvegarde terminée."; exit 0; fi
-              echo "::error::La sauvegarde a échoué : déploiement annulé."; exit 1
-            fi
-            sleep 5
-          done
-          echo "::error::La sauvegarde ne s'est pas terminée en 10 minutes : déploiement annulé."
-          exit 1
-
-      - name: Déployer la nouvelle image (retour arrière automatique en cas d'échec)
-        run: |
-          set -euo pipefail
-          client() { curl -sS --fail-with-body -H "Authorization: Bearer $KEY" -H "Accept: Application/vnd.pterodactyl.v1+json" -H "Content-Type: application/json" "$@"; }
-          app() { curl -sS --fail-with-body -H "Authorization: Bearer $APP_KEY" -H "Accept: Application/vnd.pterodactyl.v1+json" -H "Content-Type: application/json" "$@"; }
-
-          # L'API application identifie le serveur par son numéro interne.
-          id=$(client "$PANEL/api/client/servers/$SERVER" | jq -r '.attributes.internal_id')
-          srv=$(app "$PANEL/api/application/servers/$id?include=variables")
-          previous=$(echo "$srv" | jq -r '.attributes.container.image')
-          echo "Image actuelle : $previous"
-          echo "Nouvelle image : $IMAGE"
-
-          # Change l'image en gardant la commande de démarrage, l'egg et les variables du serveur.
-          set_image() {
-            body=$(echo "$srv" | jq --arg img "$1" '{
-              startup: .attributes.container.startup_command,
-              egg: .attributes.egg,
-              image: $img,
-              skip_scripts: true,
-              environment: ([.attributes.relationships.variables.data[].attributes
-                | {key: .env_variable, value: (.server_value // .default_value // "")}] | from_entries)
-            }')
-            app -X PATCH "$PANEL/api/application/servers/$id/startup" -d "$body" > /dev/null
-          }
-          restart() { client -X POST "$PANEL/api/client/servers/$SERVER/power" -d '{"signal":"restart"}'; }
-          # Attend « running » (3 min max : le premier démarrage télécharge l'image).
-          wait_running() {
-            sleep 15
-            for i in $(seq 1 33); do
-              state=$(client "$PANEL/api/client/servers/$SERVER/resources" | jq -r '.attributes.current_state')
-              echo "État du serveur : $state"
-              [ "$state" = "running" ] && return 0
-              sleep 5
-            done
-            return 1
-          }
-
-          set_image "$IMAGE"
-          restart
-          echo "Redémarrage sur la nouvelle image demandé."
-          if wait_running; then
-            echo "Déployé : $IMAGE"
-            echo "### Déployé : \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          echo "::error::Le serveur ne démarre pas avec $IMAGE : retour à $previous."
-          set_image "$previous"
-          restart
-          if wait_running; then
-            echo "::error::Retour arrière effectué : le site tourne de nouveau sur $previous. Regarde la console Pterodactyl."
-          else
-            echo "::error::Le retour arrière n'a pas suffi : le serveur ne redémarre pas. Regarde la console Pterodactyl, et restaure la sauvegarde si besoin."
-          fi
-          exit 1
+    uses: ./.github/workflows/deploy.yml
+    with:
+      image: ${{ needs.image.outputs.image }}
+    secrets: inherit

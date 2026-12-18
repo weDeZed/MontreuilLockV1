@@ -106,17 +106,18 @@ ont besoin).
   (réglable dans Saisons & réglages, 3 par défaut).
 - Un compte désactivé ne peut plus se connecter ; ses statistiques passées sont conservées.
 
-## Test automatique
+## Tests
 
-Une seule commande : elle démarre le site sur une base vide temporaire (port 3999), lance
-`test-e2e.js`, puis arrête tout. Elle renvoie une erreur si un test échoue.
+Trois suites, chacune dans son dossier :
 
-```powershell
-npm test
-```
+| Commande | Dossier | Ce qu'elle vérifie |
+|---|---|---|
+| `npm run test:unit` | `tests/unit` | Fonctions du site prises une à une (`node:test`) : dates, échappement HTML, mots de passe, redirections, liste d'attente, pénalités, points du classement. Quelques secondes. |
+| `npm run test:e2e` | `tests/e2e` | Démarre le vrai site sur une base vide (port 3999) et joue un scénario complet : un organisateur et 25 joueurs, inscriptions simultanées, liste d'attente, désistements, équipes, feuille de match, vote MVP, classement. |
+| `npm run test:deploy` | `tests/deploy` | Scripts de sauvegarde et de déploiement joués contre un faux panel Pterodactyl : limite de sauvegardes, erreur 429, egg bloqué sur « starting », image cassée avec retour arrière, clé refusée. Linux ou macOS (bash, curl, jq). |
 
-Le test simule un organisateur et 25 joueurs : inscriptions simultanées, liste d'attente,
-désistement, équipes, feuille de match, vote MVP, classement et ouverture programmée.
+`npm test` lance les tests unitaires puis de bout en bout. Chaque commande renvoie une erreur si
+un test échoue. Les tests utilisent toujours une base temporaire, jamais `data/`.
 
 ## Image Docker
 
@@ -133,37 +134,62 @@ docker run -p 3000:3000 -v montreuil-data:/home/container/data montreuil-lock
 
 ## Intégration et déploiement continus (GitHub Actions)
 
-Le fichier `.github/workflows/ci.yml` s'exécute sur GitHub, en trois étapes :
-1. **Tests** (chaque push et pull request) : `npm ci` puis `npm test`. Un test qui échoue arrête
-   tout.
-2. **Image Docker** (après les tests) : construit l'image et la démarre comme Pterodactyl
-   (utilisateur imposé, disque monté, `SERVER_PORT`) pour vérifier que le site répond, crée sa
-   base sur le disque et s'arrête proprement. Sur `main` uniquement, l'image est publiée sur
-   Docker Hub (`<utilisateur>/montreuil-lock`), étiquetée avec le commit et `latest`.
-3. **Déploiement** (sur `main`, si tout passe) : sauvegarde du serveur Pterodactyl (base
-   comprise), passage du serveur sur la nouvelle image, redémarrage (Pterodactyl télécharge
-   l'image), puis vérification. Si le serveur ne repart pas, la CI remet l'image précédente.
+La pipeline est découpée en un fichier par étape, enchaînés par `ci.yml` :
 
-Les sauvegardes automatiques s'appellent `ci-…`. Quand la limite de sauvegardes du serveur est
-atteinte, la plus ancienne `ci-…` non verrouillée est supprimée ; verrouille dans le panel celles à
-garder. Si la sauvegarde échoue, rien n'est déployé.
+```
+push / pull request
+  └─ ci.yml (CI/CD)
+       ├─ tests.yml    Tests unitaires │ Tests de bout en bout │ Tests des scripts de déploiement   (en parallèle)
+       ├─ docker.yml   Construire l'image → la tester comme Pterodactyl → la publier (main uniquement)
+       └─ deploy.yml   Sauvegarde → nouvelle image → redémarrage → vérification          (main uniquement)
+```
 
-Docker Hub : crée un jeton sur hub.docker.com → **Account settings → Personal access tokens**
-(droits **Read & Write**), puis dans GitHub (Settings → Secrets and variables → Actions) :
-- onglet **Variables** : `DOCKERHUB_USERNAME`, ton nom d'utilisateur Docker Hub ;
-- onglet **Secrets** : `DOCKERHUB_TOKEN`, le jeton.
+| Fichier | Quand | Rôle |
+|---|---|---|
+| `.github/workflows/ci.yml` | chaque push et pull request vers `main` | Enchaîne les étapes ; une étape ne démarre que si la précédente est verte. Un nouveau push sur une branche annule le run en cours de cette branche. |
+| `.github/workflows/tests.yml` | appelé par `ci.yml` | Les trois suites de tests, en parallèle. |
+| `.github/workflows/docker.yml` | appelé par `ci.yml` | Construit l'image et la démarre comme Pterodactyl (`scripts/ci/docker-smoke-test.sh`) : le site doit répondre, créer sa base sur le disque monté et s'arrêter proprement. Depuis `main`, la publie sur Docker Hub (`<utilisateur>/montreuil-lock`, étiquettes commit et `latest`). |
+| `.github/workflows/deploy.yml` | appelé par `ci.yml` sur `main`, ou à la main | Vérifie que l'image est téléchargeable, sauvegarde le serveur (`scripts/ci/pterodactyl-backup.sh`), passe le serveur sur la nouvelle image et redémarre (`scripts/ci/pterodactyl-deploy.sh`). Si le serveur ne repart pas, remet l'image précédente. |
 
-Secrets Pterodactyl à créer dans GitHub (même page, onglet **Secrets** → New repository secret) :
+Sur une branche ou une pull request, l'image est construite et testée mais ni publiée ni
+déployée : le job Déploiement apparaît « skipped ». Il ne tourne qu'après une fusion dans `main`.
+
+**Revenir à une version précédente :** **Actions → Déploiement → Run workflow**, puis indique
+l'image voulue, ex. `docker.io/<utilisateur>/montreuil-lock:<commit>` (les étiquettes sont
+listées sur Docker Hub). La sauvegarde et la vérification se font comme d'habitude.
+
+**Sauvegardes :** elles s'appellent `ci-…`. Quand la limite du serveur est atteinte, la plus
+ancienne `ci-…` non verrouillée est supprimée ; verrouille dans le panel celles à garder. Si le
+panel limite les requêtes (erreur 429, par défaut 2 sauvegardes par 10 minutes), la pipeline
+attend et réessaie. Si la sauvegarde échoue, rien n'est déployé.
+
+**Vérification après redémarrage :** le déploiement est réussi quand Pterodactyl affiche
+« running ». Pterodactyl ne le fait que s'il reconnaît la ligne de fin de démarrage : règle la
+*Start Configuration* de l'egg sur `{"done": "Site lancé"}` (Admin → Nests → l'egg →
+Configuration). À défaut, si la variable `SITE_URL` est renseignée et que le site répond, le
+déploiement est quand même jugé réussi, avec un avertissement.
+
+### Réglages GitHub
+
+Dans le dépôt : **Settings → Secrets and variables → Actions**.
+
+Onglet **Variables** (visibles dans les journaux, pas secrètes) :
+- `DOCKERHUB_USERNAME` : ton nom d'utilisateur Docker Hub ;
+- `SITE_URL` : adresse publique du site, ex. `https://matchdaymontreuil.fr` (facultative,
+  sert à vérifier que le site répond après un déploiement).
+
+Onglet **Secrets** :
+- `DOCKERHUB_TOKEN` : jeton Docker Hub (hub.docker.com → Account settings → Personal access
+  tokens, droits **Read & Write**) ;
 - `PTERODACTYL_URL` : adresse du panel, sans `/` à la fin ;
 - `PTERODACTYL_API_KEY` : clé API client `ptlc_…` (panel → compte → API Credentials) ;
 - `PTERODACTYL_APP_API_KEY` : clé API application `ptla_…` (panel admin → Application API),
-  avec **Servers : Read & Write** (le reste sur *None*) : elle sert à changer l'image du serveur ;
+  avec **Servers : Read & Write** et le reste sur *None* : elle sert à changer l'image du serveur ;
 - `PTERODACTYL_SERVER_ID` : les 8 caractères après `/server/` dans l'URL du serveur.
 
 Pterodactyl télécharge l'image sans identifiants : le dépôt Docker Hub `montreuil-lock` doit
-être **public** (c'est le cas par défaut quand la CI le crée ; sinon hub.docker.com →
-Repositories → montreuil-lock → Settings → Visibility). S'il est privé, le déploiement s'arrête
-avec un message clair, sans toucher au serveur.
+être **public** (c'est le cas par défaut quand la CI le crée). S'il est privé, le déploiement
+s'arrête avec un message clair, sans toucher au serveur.
 
-Pour revenir manuellement à une version : panel admin → Servers → le serveur → **Startup** →
-**Docker Image**, mets l'étiquette du commit voulu, puis redémarre.
+Pour revenir manuellement à une version depuis le panel : Admin → Servers → le serveur →
+**Startup** → **Docker Image**, mets l'étiquette voulue, puis redémarre.

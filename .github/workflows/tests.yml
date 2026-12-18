@@ -1,0 +1,49 @@
+# Tests, appelés par ci.yml. Les trois suites tournent en parallèle.
+#   Unitaires      : fonctions du site prises une à une (tests/unit, node:test), quelques secondes.
+#   Bout en bout   : vrai serveur sur une base vide, scénario complet joué par 26 utilisateurs (tests/e2e).
+#   Déploiement    : scripts de sauvegarde et de déploiement joués contre un faux panel Pterodactyl (tests/deploy).
+name: Tests
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Tests unitaires
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:unit
+
+  e2e:
+    name: Tests de bout en bout
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:e2e
+
+  deploy-scripts:
+    name: Tests des scripts de déploiement
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm run test:deploy
