@@ -118,18 +118,48 @@ npm test
 Le test simule un organisateur et 25 joueurs : inscriptions simultanées, liste d'attente,
 désistement, équipes, feuille de match, vote MVP, classement et ouverture programmée.
 
+## Image Docker
+
+Le `Dockerfile` construit une image du site, utilisable telle quelle comme image de serveur
+Pterodactyl. Le code est dans `/app` ; la base et `config.env` restent sur le disque du serveur,
+dans `/home/container/data`. Aucune donnée ni aucun secret n'entre dans l'image (`.dockerignore`).
+
+```powershell
+docker build -t montreuil-lock .
+```
+```powershell
+docker run -p 3000:3000 -v montreuil-data:/home/container/data montreuil-lock
+```
+
 ## Intégration et déploiement continus (GitHub Actions)
 
-Le fichier `.github/workflows/ci.yml` s'exécute sur GitHub :
-- à chaque push et pull request : `npm ci` puis `npm test` ;
-- sur `main`, si les tests passent : sauvegarde du serveur Pterodactyl (base comprise), puis
-  redémarrage. Au redémarrage, le serveur fait son `git pull` et charge le nouveau code.
+Le fichier `.github/workflows/ci.yml` s'exécute sur GitHub, en trois étapes :
+1. **Tests** (chaque push et pull request) : `npm ci` puis `npm test`. Un test qui échoue arrête
+   tout.
+2. **Image Docker** (après les tests) : construit l'image et la démarre comme Pterodactyl
+   (utilisateur imposé, disque monté, `SERVER_PORT`) pour vérifier que le site répond, crée sa
+   base sur le disque et s'arrête proprement. Sur `main` uniquement, l'image est publiée sur
+   `ghcr.io/<compte>/<dépôt>`, étiquetée avec le commit et `latest`.
+3. **Déploiement** (sur `main`, si tout passe) : sauvegarde du serveur Pterodactyl (base
+   comprise), passage du serveur sur la nouvelle image, redémarrage (Pterodactyl télécharge
+   l'image), puis vérification. Si le serveur ne repart pas, la CI remet l'image précédente.
 
 Les sauvegardes automatiques s'appellent `ci-…`. Quand la limite de sauvegardes du serveur est
 atteinte, la plus ancienne `ci-…` non verrouillée est supprimée ; verrouille dans le panel celles à
-garder. Si la sauvegarde échoue, le serveur n'est pas redémarré.
+garder. Si la sauvegarde échoue, rien n'est déployé.
 
 Secrets à créer dans GitHub (Settings → Secrets and variables → Actions → New repository secret) :
 - `PTERODACTYL_URL` : adresse du panel, sans `/` à la fin ;
-- `PTERODACTYL_API_KEY` : clé API client (panel → compte → API Credentials) ;
+- `PTERODACTYL_API_KEY` : clé API client `ptlc_…` (panel → compte → API Credentials) ;
+- `PTERODACTYL_APP_API_KEY` : clé API application `ptla_…` (panel admin → Application API),
+  avec **Servers : Read & Write** (le reste sur *None*) : elle sert à changer l'image du serveur ;
 - `PTERODACTYL_SERVER_ID` : les 8 caractères après `/server/` dans l'URL du serveur.
+
+Après le premier déploiement, rends l'image publique (Pterodactyl la télécharge sans
+identifiants) : GitHub → ton profil → **Packages** → le paquet → **Package settings** →
+**Change visibility** → **Public**. Tant qu'elle est privée, le déploiement s'arrête avec un
+message clair, sans toucher au serveur. Relance ensuite le workflow (**Actions** → le dernier
+run → **Re-run all jobs**).
+
+Pour revenir manuellement à une version : panel admin → Servers → le serveur → **Startup** →
+**Docker Image**, mets l'étiquette du commit voulu, puis redémarre.
