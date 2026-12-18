@@ -1,12 +1,12 @@
-// Lance les tests de bout en bout en une commande (`npm test`) :
-// démarre le site sur une base vide temporaire, attend qu'il réponde, exécute test-e2e.js, puis arrête tout.
+// Lance les tests de bout en bout en une commande (`npm run test:e2e`) :
+// démarre le site sur une base vide temporaire, attend qu'il réponde, joue scenario.js, puis arrête tout.
 // Utilisé en local et par GitHub Actions. Le code de sortie est celui des tests (0 = tout passe).
 const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const root = path.join(__dirname, '..');
+const root = path.join(__dirname, '..', '..');
 const port = process.env.TEST_PORT || '3999';
 const base = `http://localhost:${port}`;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'montreuil-lock-test-'));
@@ -44,7 +44,7 @@ server.on('exit', (code) => { if (!finished) fail(`Le serveur s'est arrêté (co
     if (Date.now() > deadline) return fail(`Le site ne répond pas sur ${base} après 30 s.`);
     await new Promise((r) => setTimeout(r, 300));
   }
-  const tests = spawn(process.execPath, ['test-e2e.js'], { cwd: root, env: { ...process.env, BASE: base }, stdio: 'inherit' });
+  const tests = spawn(process.execPath, [path.join(__dirname, 'scenario.js')], { cwd: root, env: { ...process.env, BASE: base }, stdio: 'inherit' });
   tests.on('exit', (code) => {
     finished = true;
     if (code !== 0 && serverLog.match(/error/i)) console.error('--- Journal du serveur ---\n' + serverLog);

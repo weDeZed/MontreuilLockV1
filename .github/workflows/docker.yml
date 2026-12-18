@@ -1,0 +1,70 @@
+# Image Docker, appelée par ci.yml après les tests.
+# Construit l'image, la démarre comme Pterodactyl pour vérifier qu'elle fonctionne, puis, si `push` est vrai
+# (push sur main), la publie sur Docker Hub avec deux étiquettes : le commit et `latest`.
+# Réglages : variable DOCKERHUB_USERNAME, secret DOCKERHUB_TOKEN (jeton Docker Hub « Read & Write »).
+name: Image Docker
+
+on:
+  workflow_call:
+    inputs:
+      push:
+        description: Publier l'image sur Docker Hub
+        type: boolean
+        default: false
+    outputs:
+      image:
+        description: Nom complet de l'image construite (dépôt:commit)
+        value: ${{ jobs.build.outputs.image }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Construire, tester et publier
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Nom de l'image
+        id: name
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+        run: |
+          # Docker Hub n'accepte que des minuscules. Sans la variable (ex. fork), l'image reste locale.
+          if [ -n "$DOCKERHUB_USERNAME" ]; then repo="docker.io/${DOCKERHUB_USERNAME,,}/montreuil-lock"; else repo="montreuil-lock"; fi
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "image=$repo:${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          echo "Image : $repo:${GITHUB_SHA::12}"
+
+      - name: Construire l'image
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "${{ steps.name.outputs.image }}" .
+
+      - name: Tester l'image (comme sur Pterodactyl)
+        run: bash scripts/ci/docker-smoke-test.sh "${{ steps.name.outputs.image }}"
+
+      - name: Publier sur Docker Hub
+        if: inputs.push
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          IMAGE: ${{ steps.name.outputs.image }}
+          REPO: ${{ steps.name.outputs.repo }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Variable DOCKERHUB_USERNAME ou secret DOCKERHUB_TOKEN manquant (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+          docker tag "$IMAGE" "$REPO:latest"
+          docker push "$IMAGE"
+          docker push "$REPO:latest"
+          echo "### Image publiée : \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"

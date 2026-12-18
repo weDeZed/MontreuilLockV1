@@ -1,0 +1,71 @@
+# Déploiement sur Pterodactyl.
+# - Appelé par ci.yml après chaque push sur main, avec l'image qui vient d'être publiée.
+# - Lançable à la main (Actions → Déploiement → Run workflow) pour remettre une version précédente :
+#   indique l'étiquette voulue, ex. docker.io/<utilisateur>/montreuil-lock:<commit>.
+# Étapes : image téléchargeable ? → sauvegarde du serveur → nouvelle image + redémarrage → vérification,
+# avec retour automatique à l'image précédente si le serveur ne repart pas.
+# Réglages : secrets PTERODACTYL_URL, PTERODACTYL_API_KEY (ptlc_), PTERODACTYL_APP_API_KEY (ptla_),
+# PTERODACTYL_SERVER_ID ; variable facultative SITE_URL (adresse publique du site, vérifiée après déploiement).
+name: Déploiement
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image à déployer (dépôt:étiquette)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Déployer sur Pterodactyl
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Un seul déploiement à la fois : un nouveau déploiement attend la fin du précédent.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    # Environnement GitHub « production » : historique des déploiements visible sur la page du dépôt.
+    environment: production
+    env:
+      PANEL: ${{ secrets.PTERODACTYL_URL }}
+      KEY: ${{ secrets.PTERODACTYL_API_KEY }}
+      APP_KEY: ${{ secrets.PTERODACTYL_APP_API_KEY }}
+      SERVER: ${{ secrets.PTERODACTYL_SERVER_ID }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      IMAGE: ${{ inputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Vérifier les réglages
+        run: |
+          missing=""
+          for v in PANEL KEY APP_KEY SERVER IMAGE; do [ -n "${!v}" ] || missing="$missing $v"; done
+          if [ -n "$missing" ]; then
+            echo "::error::Réglages manquants :$missing (secrets PTERODACTYL_URL, PTERODACTYL_API_KEY, PTERODACTYL_APP_API_KEY, PTERODACTYL_SERVER_ID)."
+            exit 1
+          fi
+          [ -n "$SITE_URL" ] || echo "::notice::Variable SITE_URL absente : le site ne sera pas vérifié par HTTP, seulement l'état Pterodactyl."
+
+      # Pterodactyl télécharge l'image sans identifiants : le dépôt Docker Hub doit être public.
+      - name: Vérifier que l'image est téléchargeable
+        run: |
+          if ! docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "::error::Image $IMAGE introuvable sans connexion. Vérifie l'étiquette, et que le dépôt Docker Hub est public."
+            exit 1
+          fi
+          echo "Image accessible : $IMAGE"
+
+      - name: Sauvegarder le serveur (base de données comprise)
+        run: bash scripts/ci/pterodactyl-backup.sh
+
+      - name: Déployer l'image (retour arrière automatique en cas d'échec)
+        run: bash scripts/ci/pterodactyl-deploy.sh "$IMAGE"

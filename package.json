@@ -7,7 +7,10 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch server.js",
-    "test": "node scripts/run-tests.js"
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec \"tests/unit/**/*.test.js\"",
+    "test:e2e": "node tests/e2e/run.js",
+    "test:deploy": "bash tests/deploy/run.sh"
   },
   "engines": {
     "node": ">=22.13"

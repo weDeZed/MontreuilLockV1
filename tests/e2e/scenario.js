@@ -1,5 +1,6 @@
-// Test de bout en bout contre un serveur lancé sur BASE avec une base vide.
-// Usage : lancer le serveur (DATA_DIR vide, PORT=3999) puis `node test-e2e.js`.
+// Scénario de bout en bout contre un serveur lancé sur BASE avec une base vide.
+// Normalement lancé par `npm run test:e2e` (tests/e2e/run.js démarre et arrête le serveur).
+// À la main : lancer le serveur (DATA_DIR vide, PORT=3999) puis `node tests/e2e/scenario.js`.
 const BASE = process.env.BASE || 'http://localhost:3999';
 let failures = 0;
 const ok = (c, msg) => { if (!c) { failures++; console.log('ÉCHEC:', msg); } else console.log('ok  -', msg); };
