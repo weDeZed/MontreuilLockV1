@@ -4,6 +4,7 @@ const { get, all, run, tx, setSetting, audit } = require('../db');
 const core = require('../lib/core');
 const auth = require('../lib/auth');
 const fmt = require('../lib/format');
+const discord = require('../lib/discord');
 
 const router = express.Router();
 router.use(auth.requireOrga);
@@ -49,7 +50,21 @@ router.get('/', (req, res) => {
     stadiums: get('SELECT COUNT(*) AS n FROM stadiums WHERE active = 1').n,
     pending: season ? get(`SELECT COUNT(*) AS n FROM users u WHERE u.active = 1 AND u.id NOT IN (SELECT user_id FROM season_members WHERE season_id = ?)`, season.id).n : 0,
   };
-  res.render('admin/dashboard', { title: 'Espace organisateur', season, current, seasons, matches, stats });
+  res.render('admin/dashboard', { title: 'Espace organisateur', season, current, seasons, matches, stats, dsc: discordStatus() });
+});
+
+// ---------- Rôle Discord « Samedi » ----------
+function discordStatus() {
+  if (!discord.syncEnabled()) return { enabled: false };
+  const { match, players } = discord.wanted(core, fmt.today());
+  return { enabled: true, match, players, unlinked: players.filter((p) => !p.discord_id), last: discord.lastSync() };
+}
+router.post('/discord/synchroniser', async (req, res) => {
+  if (!discord.syncEnabled()) return backTo(res, '/orga#discord', 'Synchronisation Discord non configurée.', true);
+  const r = await discord.sync(core, fmt.today);
+  if (r.error) return backTo(res, '/orga#discord', `Discord : ${r.error}`, true);
+  audit(req.user.id, 'discord.sync', `+${r.added.length} −${r.removed.length}`);
+  backTo(res, '/orga#discord', `Rôle Samedi synchronisé : ${r.added.length} ajout${r.added.length > 1 ? 's' : ''}, ${r.removed.length} retrait${r.removed.length > 1 ? 's' : ''}.`);
 });
 
 // ---------- Badges (succès) ----------

@@ -448,6 +448,67 @@ function sheetPlayers(html) {
   r = await orga.post('/orga/reglages', { ppm_threshold: 2, penalty_absence: 3, penalty_late: 1, late_cutoff_hour: 9 });
   ok(r.loc.includes('ok='), 'réglages enregistrés');
 
+  // Rôle Discord « Samedi » (avec le faux Discord de scripts/fake-discord.js, lancé par `npm test`)
+  if (process.env.DISCORD_FAKE) {
+    const roleHolders = async () => (await (await fetch(process.env.DISCORD_FAKE + '/_state')).json()).role;
+    r = await orga.get('/orga');
+    ok(r.text.includes('Rôle Discord « Samedi »') && r.text.includes('Aucun match à venir'), 'Discord : carte orga, aucun match à venir');
+    r = await orga.post('/orga/matchs', { date: inDays(210), time: '10:00', stadium_id: stadiumId[1] });
+    const m3 = /\/orga\/matchs\/(\d+)/.exec(r.loc)[1];
+    r = await orga.get('/orga/matchs/' + m3);
+    const slug3 = /\/m\/([A-Za-z0-9_-]+)"/.exec(r.text)[1];
+    const pool = players.filter((c, i) => i !== 2); // players[2] a été retiré de la saison 2
+    for (const c of pool) { await c.get('/m/' + slug3); await c.post('/m/' + slug3 + '/participer'); }
+    const retained = [], waiting = [];
+    for (const c of pool) {
+      r = await c.get('/compte');
+      if (r.text.includes('Liste d’attente · position 1')) waiting.unshift(c);
+      else if (r.text.includes('Retenu · n°')) retained.push(c);
+      else if (r.text.includes('Liste d’attente')) waiting.push(c);
+    }
+    ok(retained.length === 22 && waiting.length === 2, `Discord : 22 retenus et 2 en attente pour le match test (${retained.length}/${waiting.length})`);
+    const link = async (c, code) => {
+      r = await c.get('/compte/discord');
+      const st = /[?&]state=([^&]+)/.exec(r.loc || '');
+      if (!st || !r.loc.startsWith(process.env.DISCORD_FAKE)) return { loc: r.loc || '' };
+      return c.get(`/compte/discord/retour?code=${code}&state=${st[1]}`);
+    };
+    const [R1, R2, R3] = retained, W = waiting[0];
+    r = await R1.get('/compte');
+    ok(r.text.includes('Lier mon compte Discord'), 'Discord : bouton « Lier mon compte Discord » dans Mon compte');
+    r = await link(R1, 'u-1001');
+    ok(dec(r.loc).includes('Compte Discord Joueur Discord (@user1001) lié'), 'Discord : compte lié via l’autorisation Discord');
+    r = await R1.get('/compte');
+    ok(r.text.includes('Joueur Discord (@user1001)') && r.text.includes('Délier mon compte Discord'), 'Discord : compte lié affiché dans Mon compte');
+    await link(R2, 'u-1002'); await link(W, 'u-1023'); await link(R3, 'u-2000');
+    r = await link(waiting[1], 'u-1001');
+    ok(dec(r.loc).includes(`déjà lié à ${R1.name}`), 'Discord : un compte Discord ne peut être lié qu’à un seul joueur');
+    await waiting[1].get('/compte/discord');
+    r = await waiting[1].get('/compte/discord/retour?code=u-1005&state=faux');
+    ok(dec(r.loc).includes('expirée'), 'Discord : retour refusé si l’état ne correspond pas');
+    r = await orga.post('/orga/discord/synchroniser');
+    ok(dec(r.loc).includes('Rôle Samedi synchronisé'), 'Discord : synchronisation manuelle par un orga');
+    ok(JSON.stringify(await roleHolders()) === JSON.stringify(['1001', '1002', '9999']), 'Discord : rôle donné aux retenus liés, pas à l’attente, rôle manuel conservé');
+    r = await orga.get('/orga');
+    ok(r.text.includes('3/22 retenus ont lié leur Discord') && new RegExp(`Pas sur le serveur Discord : ${R3.name}`).test(r.text) && r.text.includes('Sans Discord lié'), 'Discord : carte orga (liés, non liés, absents du serveur)');
+    // Désistement d'un retenu lié : le premier en attente (lié) est promu et reçoit le rôle.
+    // Sans bouton : la synchro automatique part quelques secondes après le désistement.
+    r = await R1.post('/m/' + slug3 + '/desister');
+    let holders = [];
+    for (let i = 0; i < 40; i++) {
+      holders = await roleHolders();
+      if (JSON.stringify(holders) === JSON.stringify(['1002', '1023', '9999'])) break;
+      await new Promise((res) => setTimeout(res, 250));
+    }
+    ok(JSON.stringify(holders) === JSON.stringify(['1002', '1023', '9999']), 'Discord : désistement → synchro automatique, rôle retiré et remplaçant promu servi');
+    r = await R2.post('/compte/discord/delier');
+    ok(dec(r.loc).includes('Compte Discord délié') && !(await roleHolders()).includes('1002'), 'Discord : délier son compte retire le rôle');
+    await orga.get('/orga/matchs/' + m3);
+    await orga.post(`/orga/matchs/${m3}/annuler`, { action: 'cancel', reason: 'Test' });
+    await orga.post('/orga/discord/synchroniser');
+    ok(JSON.stringify(await roleHolders()) === JSON.stringify(['9999']), 'Discord : match annulé → rôle retiré à tous les joueurs liés');
+  }
+
   console.log(failures ? `\n${failures} échec(s)` : '\nTous les tests passent');
   process.exit(failures ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

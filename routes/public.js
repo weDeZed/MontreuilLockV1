@@ -4,6 +4,7 @@ const { get, all, run } = require('../db');
 const core = require('../lib/core');
 const auth = require('../lib/auth');
 const fmt = require('../lib/format');
+const discord = require('../lib/discord');
 
 const router = express.Router();
 
@@ -155,7 +156,41 @@ router.get('/compte', auth.requireLogin, (req, res) => {
     title: 'Mon compte', season, regs, pendingVotes, incidents,
     badges: badgeList, featured: core.featuredBadges(req.user, badgeList),
     member: season ? core.isSeasonMember(season.id, req.user.id) : false,
+    discordOn: discord.oauthEnabled(),
   });
+});
+
+// ---------- Liaison du compte Discord (rôle « Samedi » des retenus) ----------
+const discordRedirect = (res) => `${res.locals.baseUrl}/compte/discord/retour`;
+const backAccount = (res, msg, isErr) => res.redirect(`/compte?${isErr ? 'err' : 'ok'}=${encodeURIComponent(msg)}#discord`);
+
+router.get('/compte/discord', auth.requireLogin, (req, res) => {
+  if (!discord.oauthEnabled()) return backAccount(res, 'La liaison Discord n’est pas encore configurée sur le site.', true);
+  const state = auth.token(18);
+  res.append('Set-Cookie', `dstate=${state}; Max-Age=600; ${auth.cookieFlags(req)}`);
+  res.redirect(discord.authorizeUrl(state, discordRedirect(res)));
+});
+
+router.get('/compte/discord/retour', auth.requireLogin, async (req, res, next) => {
+  try {
+    const expected = auth.parseCookies(req.headers.cookie).dstate;
+    res.append('Set-Cookie', `dstate=; Max-Age=0; ${auth.cookieFlags(req)}`);
+    if (req.query.error) return backAccount(res, 'Liaison Discord annulée.', true);
+    if (!expected || req.query.state !== expected || !req.query.code) return backAccount(res, 'Liaison Discord expirée, recommence.', true);
+    let me;
+    try { me = await discord.identify(String(req.query.code), discordRedirect(res)); } catch (e) { return backAccount(res, e.message, true); }
+    const other = get('SELECT pseudo FROM users WHERE discord_id = ? AND id <> ?', me.id, req.user.id);
+    if (other) return backAccount(res, `Ce compte Discord est déjà lié à ${other.pseudo}. Demande à un organisateur si c’est une erreur.`, true);
+    run('UPDATE users SET discord_id = ?, discord_name = ? WHERE id = ?', me.id, me.name, req.user.id);
+    discord.schedule(core, fmt.today, 0);
+    backAccount(res, `Compte Discord ${me.name} lié.`);
+  } catch (e) { next(e); }
+});
+
+router.post('/compte/discord/delier', auth.requireLogin, async (req, res) => {
+  await discord.removeRole(req.user.discord_id);
+  run('UPDATE users SET discord_id = NULL, discord_name = NULL WHERE id = ?', req.user.id);
+  backAccount(res, 'Compte Discord délié.');
 });
 
 // Badges mis en avant à côté du pseudo (3 maximum, parmi ceux débloqués).

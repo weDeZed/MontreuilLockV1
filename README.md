@@ -35,6 +35,12 @@ Variables d'environnement :
 | `BASE_URL` | Adresse publique, ex. `https://foot.mondomaine.fr` (utilisée dans les liens copiés) |
 | `TZ` | Fuseau horaire (`Europe/Paris` par défaut) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Envoi de l'e-mail « mot de passe oublié » |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Bouton « Lier mon compte Discord » (voir plus bas) |
+| `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `DISCORD_ROLE_ID` | Rôle « Samedi » donné automatiquement aux retenus |
+
+Ces variables peuvent aussi être écrites dans `data/config.env`, une par ligne (`CLE=valeur`).
+C'est le plus simple sur Pterodactyl : crée le fichier dans le gestionnaire de fichiers, puis
+redémarre. Le dossier `data/` n'est jamais envoyé sur GitHub.
 
 Sans SMTP configuré, le lien de réinitialisation s'affiche dans la console du serveur. Un
 organisateur peut aussi générer un lien depuis **Organisation → Membres → Lien mot de passe**
@@ -42,6 +48,37 @@ et l'envoyer en message privé sur Discord.
 
 Mets le site derrière HTTPS (le copier-coller du presse-papiers et les cookies sécurisés en
 ont besoin).
+
+## Rôle Discord « Samedi »
+
+Le site donne le rôle « Samedi » aux 22 retenus du prochain match et le retire à ceux qui se
+désistent, quand le match est terminé ou annulé. Il se met à jour quelques secondes après
+chaque inscription, désistement ou action d'un orga, et toutes les 30 minutes. Un orga peut aussi
+cliquer **Synchroniser maintenant** sur le tableau de bord de l'espace organisateur.
+
+Chaque joueur lie une fois son compte : **Mon compte → Lier mon compte Discord**. Le site ne
+touche jamais aux membres Discord non liés : un rôle donné à la main reste en place.
+
+Mise en place (une fois) :
+
+1. Sur <https://discord.com/developers/applications>, **New Application** (« Montreuil Lock »).
+2. **OAuth2** : copie le *Client ID* et le *Client Secret* (bouton *Reset Secret*). Dans
+   *Redirects*, ajoute `https://matchdaymontreuil.fr/compte/discord/retour` (même adresse que
+   `BASE_URL`, suivie de `/compte/discord/retour`).
+3. **Bot** : *Reset Token* et copie le jeton. Active **Server Members Intent**. Décoche
+   *Public Bot*.
+4. Invite le bot sur le serveur : **OAuth2 → URL Generator**, coche `bot`, puis la permission
+   **Manage Roles**, ouvre le lien généré et choisis le serveur.
+5. Dans Discord, **Paramètres du serveur → Rôles** : glisse le rôle du bot **au-dessus** de
+   « Samedi » (un bot ne peut donner que des rôles placés sous le sien).
+6. Active le mode développeur (Paramètres utilisateur → Avancés), puis clic droit sur le
+   serveur → *Copier l'identifiant* (`DISCORD_GUILD_ID`) et clic droit sur le rôle « Samedi »
+   → *Copier l'identifiant* (`DISCORD_ROLE_ID`).
+7. Renseigne les 5 variables (sur Pterodactyl : dans `data/config.env`), puis redémarre. La console affiche
+   « Rôle Discord « Samedi » : synchronisation activée. »
+
+Le jeton du bot et le *Client Secret* sont des secrets : ne les mets jamais dans le code ni sur
+GitHub.
 
 ## Règles appliquées
 
@@ -116,7 +153,8 @@ npm test
 ```
 
 Le test simule un organisateur et 25 joueurs : inscriptions simultanées, liste d'attente,
-désistement, équipes, feuille de match, vote MVP, classement et ouverture programmée.
+désistement, équipes, feuille de match, vote MVP, classement et ouverture programmée. Un faux
+Discord (`scripts/fake-discord.js`) vérifie la liaison des comptes et le rôle « Samedi ».
 
 ## Intégration et déploiement continus (GitHub Actions)
 

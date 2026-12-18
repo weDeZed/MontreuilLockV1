@@ -226,6 +226,10 @@ if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'as
   db.exec('COMMIT');
 }
 db.exec('CREATE INDEX IF NOT EXISTS idx_assists_match ON assists(match_id)');
+// Compte Discord lié (bouton « Lier Discord » dans Mon compte) : sert au rôle « Samedi » des retenus.
+addColumn('users', 'discord_id', 'TEXT');
+addColumn('users', 'discord_name', 'TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_discord ON users(discord_id) WHERE discord_id IS NOT NULL');
 
 // Les matchs joués avant la v2 comptent (pas de notion de présence à l'époque).
 db.exec('UPDATE matches SET counted = 1 WHERE counted IS NULL AND score_a IS NOT NULL AND score_b IS NOT NULL');

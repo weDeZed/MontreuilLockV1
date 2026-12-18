@@ -1,5 +1,6 @@
 // Point d'entrée du site de l'association.
 process.env.TZ = process.env.TZ || 'Europe/Paris';
+require('./lib/config-file').loadConfigFile(); // data/config.env (secrets Discord, SMTP…)
 
 const path = require('path');
 const express = require('express');
@@ -37,6 +38,14 @@ app.use((req, res, next) => {
   next();
 });
 
+// Rôle Discord « Samedi » : resynchronisé après toute action sur les matchs (inscription, désistement,
+// liste d'attente, ajout ou retrait par un orga, fin du match…). Plusieurs actions rapprochées = une seule synchro.
+const discord = require('./lib/discord');
+app.use((req, res, next) => {
+  if (req.method === 'POST' && /^\/(m|orga)\//.test(req.path)) res.on('finish', () => discord.schedule(core, fmt.today));
+  next();
+});
+
 app.use(require('./routes/auth'));
 app.use(require('./routes/public'));
 app.use(require('./routes/match'));
@@ -52,4 +61,12 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 
 // SERVER_PORT : port attribué par Pterodactyl.
 const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
-app.listen(PORT, () => console.log(`Site lancé sur http://localhost:${PORT}`));
+app.listen(PORT, () => {
+  console.log(`Site lancé sur http://localhost:${PORT}`);
+  if (discord.syncEnabled()) {
+    console.log('Rôle Discord « Samedi » : synchronisation activée.');
+    discord.schedule(core, fmt.today, 5000);
+    // Le lendemain du match, le rôle passe aux retenus du match suivant.
+    setInterval(() => discord.schedule(core, fmt.today, 0), 30 * 60 * 1000).unref();
+  }
+});

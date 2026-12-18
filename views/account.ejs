@@ -47,6 +47,21 @@
   <% } %>
 </div>
 
+<div class="card anchor" id="discord">
+  <div class="card-head"><h2>Discord</h2><% if (user.discord_id) { %><span class="badge open">Lié</span><% } %></div>
+  <% if (user.discord_id) { %>
+    <p>Compte lié : <strong><%= user.discord_name || 'compte Discord' %></strong>.</p>
+    <p class="hint">Quand tu es retenu pour le prochain match, tu reçois automatiquement le rôle « Samedi » sur le Discord, avec l’accès aux salons du match. Il t’est retiré si tu te désistes et après le match.</p>
+    <form method="post" action="/compte/discord/delier"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost small">Délier mon compte Discord</button></form>
+  <% } else if (discordOn) { %>
+    <p>Lie ton compte Discord pour recevoir automatiquement le rôle « Samedi » (salons du match) quand tu es retenu.</p>
+    <a class="btn lime" href="/compte/discord">Lier mon compte Discord</a>
+    <p class="hint">Discord te demandera seulement d’autoriser le site à connaître ton identifiant : il n’a accès ni à tes messages ni à tes serveurs.</p>
+  <% } else { %>
+    <p class="muted">La liaison Discord n’est pas encore activée sur le site.</p>
+  <% } %>
+</div>
+
 <% const earnedB = badges.filter((b) => b.earned).sort((a, b) => b.earned_at - a.earned_at); const featKeys = new Set(featured.map((b) => b.key)); const WEEK = 7 * 24 * 3600 * 1000; %>
 <div class="card anchor" id="badges">
   <div class="card-head"><h2>Mes badges</h2><span class="badge"><%= earnedB.length %>/<%= badges.length %></span></div>

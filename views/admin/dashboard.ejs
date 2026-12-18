@@ -41,5 +41,26 @@
       <% }) %>
     </ul>
   </div>
+<% if (dsc.enabled) { const L = dsc.last; %>
+  <div class="card anchor" id="discord">
+    <div class="card-head"><h2>Rôle Discord « Samedi »</h2>
+      <form method="post" action="/orga/discord/synchroniser"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn ghost small">Synchroniser maintenant</button></form>
+    </div>
+    <% if (!dsc.match) { %>
+      <p class="muted">Aucun match à venir : le rôle n’est donné à personne.</p>
+    <% } else { %>
+      <p>Prochain match : <a href="/orga/matchs/<%= dsc.match.id %>"><%= fmt.dateLong(dsc.match.date) %></a> · <%= dsc.players.length - dsc.unlinked.length %>/<%= dsc.players.length %> retenus ont lié leur Discord.</p>
+      <% if (dsc.unlinked.length) { %>
+        <div class="alert warn">Sans Discord lié (rôle à donner à la main, ou demande-leur de cliquer « Lier mon compte Discord » dans Mon compte) : <%= dsc.unlinked.map((p) => p.pseudo).join(', ') %>.</div>
+      <% } %>
+    <% } %>
+    <% if (L) { %>
+      <p class="hint">Dernière synchro <%= fmt.dateTimeFr(L.at) %><%= L.error ? '' : ` : ${L.added.length} ajout${L.added.length > 1 ? 's' : ''}, ${L.removed.length} retrait${L.removed.length > 1 ? 's' : ''}` %>.<% if (L.added.length) { %> Ajoutés : <%= L.added.join(', ') %>.<% } %><% if (L.removed.length) { %> Retirés : <%= L.removed.join(', ') %>.<% } %></p>
+      <% if (L.error) { %><div class="alert err"><%= L.error %></div><% } %>
+      <% if (L.missing && L.missing.length) { %><div class="alert warn">Pas sur le serveur Discord : <%= L.missing.join(', ') %>.</div><% } %>
+    <% } %>
+    <p class="hint">Le site donne le rôle aux retenus du prochain match et le retire aux autres comptes liés (désistement, match terminé). Il ne touche pas aux membres Discord non liés au site.</p>
+  </div>
+<% } %>
 <% } %>
 <%- include('../partials/foot') %>
