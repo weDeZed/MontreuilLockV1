@@ -53,3 +53,9 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 // SERVER_PORT : port attribué par Pterodactyl.
 const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
 app.listen(PORT, () => console.log(`Site lancé sur http://localhost:${PORT}`));
+
+// Arrêt propre (bouton Stop de Pterodactyl, docker stop) : dans un conteneur, Node est le processus
+// n° 1 et ignore ces signaux s'il ne les gère pas lui-même.
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => { console.log('Arrêt du site.'); process.exit(0); });
+}

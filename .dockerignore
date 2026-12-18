@@ -1,0 +1,8 @@
+# Jamais dans l'image : données (base, sauvegardes, config.env avec les secrets), dépendances locales, git.
+data
+*.zip
+node_modules
+.git
+.github
+.claude
+*.log
