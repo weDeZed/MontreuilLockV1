@@ -1,0 +1,117 @@
+# Intégration et déploiement continus.
+# - À chaque push et pull request : installation et tests de bout en bout (npm test).
+# - Sur main, si les tests passent : sauvegarde du serveur Pterodactyl, puis redémarrage.
+#   Au redémarrage, le serveur fait lui-même son `git pull` (AUTO_UPDATE) et charge le nouveau code.
+# Secrets à créer dans GitHub (Settings → Secrets and variables → Actions) :
+#   PTERODACTYL_URL        adresse du panel, ex. https://panel.exemple.com (sans / à la fin)
+#   PTERODACTYL_API_KEY    clé API client (panel → compte → API Credentials)
+#   PTERODACTYL_SERVER_ID  identifiant court du serveur (les 8 caractères dans l'URL /server/xxxxxxxx)
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    name: Déploiement Pterodactyl
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Un seul déploiement à la fois : un nouveau push attend la fin du précédent.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      PANEL: ${{ secrets.PTERODACTYL_URL }}
+      KEY: ${{ secrets.PTERODACTYL_API_KEY }}
+      SERVER: ${{ secrets.PTERODACTYL_SERVER_ID }}
+    steps:
+      - name: Vérifier les secrets
+        run: |
+          if [ -z "$PANEL" ] || [ -z "$KEY" ] || [ -z "$SERVER" ]; then
+            echo "::error::Secrets Pterodactyl manquants (PTERODACTYL_URL, PTERODACTYL_API_KEY, PTERODACTYL_SERVER_ID)."
+            exit 1
+          fi
+
+      - name: Sauvegarder le serveur (base de données comprise)
+        run: |
+          set -euo pipefail
+          api() { curl -sS --fail-with-body -H "Authorization: Bearer $KEY" -H "Accept: Application/vnd.pterodactyl.v1+json" -H "Content-Type: application/json" "$@"; }
+          base="$PANEL/api/client/servers/$SERVER"
+
+          limit=$(api "$base" | jq '.attributes.feature_limits.backups')
+          if [ "$limit" = "0" ]; then
+            echo "::warning::Ce serveur n'autorise aucune sauvegarde Pterodactyl : déploiement sans sauvegarde."
+            exit 0
+          fi
+          # Limite atteinte : on supprime la plus ancienne sauvegarde automatique (nom « ci-… », non verrouillée).
+          backups=$(api "$base/backups")
+          count=$(echo "$backups" | jq '.data | length')
+          if [ "$count" -ge "$limit" ]; then
+            oldest=$(echo "$backups" | jq -r '[.data[].attributes | select((.name | startswith("ci-")) and (.is_locked | not))] | sort_by(.created_at) | .[0].uuid // empty')
+            if [ -z "$oldest" ]; then
+              echo "::error::Limite de $limit sauvegarde(s) atteinte et aucune sauvegarde « ci-… » à supprimer. Supprime une sauvegarde dans le panel."
+              exit 1
+            fi
+            echo "Limite atteinte : suppression de l'ancienne sauvegarde $oldest"
+            api -X DELETE "$base/backups/$oldest" > /dev/null
+          fi
+
+          name="ci-$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          uuid=$(api -X POST "$base/backups" -d "{\"name\":\"$name\"}" | jq -r '.attributes.uuid')
+          echo "Sauvegarde $name lancée ($uuid)"
+          # Attend la fin de la sauvegarde (10 min max) avant de redémarrer.
+          for i in $(seq 1 120); do
+            b=$(api "$base/backups/$uuid")
+            if [ "$(echo "$b" | jq -r '.attributes.completed_at')" != "null" ]; then
+              if [ "$(echo "$b" | jq -r '.attributes.is_successful')" = "true" ]; then echo "Sauvegarde terminée."; exit 0; fi
+              echo "::error::La sauvegarde a échoué : déploiement annulé."; exit 1
+            fi
+            sleep 5
+          done
+          echo "::error::La sauvegarde ne s'est pas terminée en 10 minutes : déploiement annulé."
+          exit 1
+
+      - name: Redémarrer le serveur (git pull + nouveau code)
+        run: |
+          set -euo pipefail
+          curl -sS --fail-with-body -X POST \
+            -H "Authorization: Bearer $KEY" -H "Accept: Application/vnd.pterodactyl.v1+json" -H "Content-Type: application/json" \
+            "$PANEL/api/client/servers/$SERVER/power" -d '{"signal":"restart"}'
+          echo "Redémarrage demandé."
+
+      - name: Vérifier que le serveur repart
+        run: |
+          set -euo pipefail
+          sleep 15
+          for i in $(seq 1 24); do
+            state=$(curl -sS --fail-with-body -H "Authorization: Bearer $KEY" -H "Accept: Application/vnd.pterodactyl.v1+json" \
+              "$PANEL/api/client/servers/$SERVER/resources" | jq -r '.attributes.current_state')
+            echo "État du serveur : $state"
+            if [ "$state" = "running" ]; then exit 0; fi
+            sleep 5
+          done
+          # « starting » peut durer si l'egg ne reconnaît pas la ligne de fin de démarrage : simple avertissement.
+          if [ "$state" = "starting" ]; then
+            echo "::warning::Le serveur est toujours « starting » : vérifie la console Pterodactyl (« Site lancé »)."
+            exit 0
+          fi
+          echo "::error::Le serveur n'est pas reparti (état : $state) : regarde la console Pterodactyl."
+          exit 1
