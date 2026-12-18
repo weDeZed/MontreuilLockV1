@@ -1,11 +1,14 @@
 # Intégration et déploiement continus.
 # 1. Tests      (chaque push et pull request) : installation et tests de bout en bout (npm test).
 # 2. Image      (après les tests) : construit l'image Docker et la démarre comme Pterodactyl pour vérifier
-#               que le site répond. Sur main uniquement : publication sur ghcr.io (étiquettes <sha> et latest).
+#               que le site répond. Sur main uniquement : publication sur Docker Hub (étiquettes <sha> et latest).
 # 3. Déploiement (sur main, si tout passe) : sauvegarde du serveur Pterodactyl, passage du serveur sur la
 #               nouvelle image, redémarrage (Pterodactyl télécharge l'image), vérification ; en cas d'échec,
 #               retour automatique à l'image précédente.
-# Secrets à créer dans GitHub (Settings → Secrets and variables → Actions) :
+# Variable à créer dans GitHub (Settings → Secrets and variables → Actions → onglet Variables) :
+#   DOCKERHUB_USERNAME       ton nom d'utilisateur Docker Hub (l'image sera <utilisateur>/montreuil-lock)
+# Secrets à créer dans GitHub (Settings → Secrets and variables → Actions → onglet Secrets) :
+#   DOCKERHUB_TOKEN          jeton d'accès Docker Hub (Account settings → Personal access tokens, Read & Write)
 #   PTERODACTYL_URL          adresse du panel, ex. https://panel.exemple.com (sans / à la fin)
 #   PTERODACTYL_API_KEY      clé API client « ptlc_… » (panel → compte → API Credentials)
 #   PTERODACTYL_APP_API_KEY  clé API application « ptla_… » (panel admin → Application API),
@@ -40,7 +43,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      packages: write
     outputs:
       image: ${{ steps.name.outputs.image }}
     steps:
@@ -48,8 +50,11 @@ jobs:
 
       - name: Nom de l'image
         id: name
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
         run: |
-          repo="ghcr.io/${GITHUB_REPOSITORY,,}"   # le registre n'accepte que des minuscules
+          # Docker Hub n'accepte que des minuscules. Sans la variable (ex. fork), l'image reste locale.
+          if [ -n "$DOCKERHUB_USERNAME" ]; then repo="docker.io/${DOCKERHUB_USERNAME,,}/montreuil-lock"; else repo="montreuil-lock"; fi
           echo "repo=$repo" >> "$GITHUB_OUTPUT"
           echo "image=$repo:${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
 
@@ -79,11 +84,18 @@ jobs:
           docker logs smoke | grep -q "Arrêt du site" || { echo "::error::Le site ne s'arrête pas proprement."; exit 1; }
           echo "Image OK : démarrage, base sur le disque monté, arrêt propre."
 
-      - name: Publier l'image sur ghcr.io
+      - name: Publier l'image sur Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           set -euo pipefail
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::Variable DOCKERHUB_USERNAME ou secret DOCKERHUB_TOKEN manquant (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          echo "$DOCKERHUB_TOKEN" | docker login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
           docker tag "${{ steps.name.outputs.image }}" "${{ steps.name.outputs.repo }}:latest"
           docker push "${{ steps.name.outputs.image }}"
           docker push "${{ steps.name.outputs.repo }}:latest"
@@ -113,11 +125,11 @@ jobs:
             exit 1
           fi
 
-      # Pterodactyl télécharge l'image sans identifiants : le paquet ghcr.io doit être public.
+      # Pterodactyl télécharge l'image sans identifiants : le dépôt Docker Hub doit être public.
       - name: Vérifier que l'image est téléchargeable par Pterodactyl
         run: |
           if ! docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
-            echo "::error::Image $IMAGE introuvable sans connexion. Rends le paquet public : GitHub → ton profil → Packages → le paquet → Package settings → Change visibility → Public."
+            echo "::error::Image $IMAGE introuvable sans connexion. Rends le dépôt public : hub.docker.com → Repositories → montreuil-lock → Settings → Visibility → Public."
             exit 1
           fi
           echo "Image accessible : $IMAGE"
