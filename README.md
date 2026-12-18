@@ -139,7 +139,7 @@ Le fichier `.github/workflows/ci.yml` s'exécute sur GitHub, en trois étapes :
 2. **Image Docker** (après les tests) : construit l'image et la démarre comme Pterodactyl
    (utilisateur imposé, disque monté, `SERVER_PORT`) pour vérifier que le site répond, crée sa
    base sur le disque et s'arrête proprement. Sur `main` uniquement, l'image est publiée sur
-   `ghcr.io/<compte>/<dépôt>`, étiquetée avec le commit et `latest`.
+   Docker Hub (`<utilisateur>/montreuil-lock`), étiquetée avec le commit et `latest`.
 3. **Déploiement** (sur `main`, si tout passe) : sauvegarde du serveur Pterodactyl (base
    comprise), passage du serveur sur la nouvelle image, redémarrage (Pterodactyl télécharge
    l'image), puis vérification. Si le serveur ne repart pas, la CI remet l'image précédente.
@@ -148,18 +148,22 @@ Les sauvegardes automatiques s'appellent `ci-…`. Quand la limite de sauvegarde
 atteinte, la plus ancienne `ci-…` non verrouillée est supprimée ; verrouille dans le panel celles à
 garder. Si la sauvegarde échoue, rien n'est déployé.
 
-Secrets à créer dans GitHub (Settings → Secrets and variables → Actions → New repository secret) :
+Docker Hub : crée un jeton sur hub.docker.com → **Account settings → Personal access tokens**
+(droits **Read & Write**), puis dans GitHub (Settings → Secrets and variables → Actions) :
+- onglet **Variables** : `DOCKERHUB_USERNAME`, ton nom d'utilisateur Docker Hub ;
+- onglet **Secrets** : `DOCKERHUB_TOKEN`, le jeton.
+
+Secrets Pterodactyl à créer dans GitHub (même page, onglet **Secrets** → New repository secret) :
 - `PTERODACTYL_URL` : adresse du panel, sans `/` à la fin ;
 - `PTERODACTYL_API_KEY` : clé API client `ptlc_…` (panel → compte → API Credentials) ;
 - `PTERODACTYL_APP_API_KEY` : clé API application `ptla_…` (panel admin → Application API),
   avec **Servers : Read & Write** (le reste sur *None*) : elle sert à changer l'image du serveur ;
 - `PTERODACTYL_SERVER_ID` : les 8 caractères après `/server/` dans l'URL du serveur.
 
-Après le premier déploiement, rends l'image publique (Pterodactyl la télécharge sans
-identifiants) : GitHub → ton profil → **Packages** → le paquet → **Package settings** →
-**Change visibility** → **Public**. Tant qu'elle est privée, le déploiement s'arrête avec un
-message clair, sans toucher au serveur. Relance ensuite le workflow (**Actions** → le dernier
-run → **Re-run all jobs**).
+Pterodactyl télécharge l'image sans identifiants : le dépôt Docker Hub `montreuil-lock` doit
+être **public** (c'est le cas par défaut quand la CI le crée ; sinon hub.docker.com →
+Repositories → montreuil-lock → Settings → Visibility). S'il est privé, le déploiement s'arrête
+avec un message clair, sans toucher au serveur.
 
 Pour revenir manuellement à une version : panel admin → Servers → le serveur → **Startup** →
 **Docker Image**, mets l'étiquette du commit voulu, puis redémarre.
