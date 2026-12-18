@@ -108,17 +108,28 @@ ont besoin).
 
 ## Test automatique
 
-Avec le serveur lancé sur un port de test et une base vide :
+Une seule commande : elle démarre le site sur une base vide temporaire (port 3999), lance
+`test-e2e.js`, puis arrête tout. Elle renvoie une erreur si un test échoue.
 
 ```powershell
-$env:DATA_DIR = "$env:TEMP\asso-test"; $env:PORT = 3999; node server.js
-```
-
-Puis, dans un autre terminal :
-
-```powershell
-node test-e2e.js
+npm test
 ```
 
 Le test simule un organisateur et 25 joueurs : inscriptions simultanées, liste d'attente,
 désistement, équipes, feuille de match, vote MVP, classement et ouverture programmée.
+
+## Intégration et déploiement continus (GitHub Actions)
+
+Le fichier `.github/workflows/ci.yml` s'exécute sur GitHub :
+- à chaque push et pull request : `npm ci` puis `npm test` ;
+- sur `main`, si les tests passent : sauvegarde du serveur Pterodactyl (base comprise), puis
+  redémarrage. Au redémarrage, le serveur fait son `git pull` et charge le nouveau code.
+
+Les sauvegardes automatiques s'appellent `ci-…`. Quand la limite de sauvegardes du serveur est
+atteinte, la plus ancienne `ci-…` non verrouillée est supprimée ; verrouille dans le panel celles à
+garder. Si la sauvegarde échoue, le serveur n'est pas redémarré.
+
+Secrets à créer dans GitHub (Settings → Secrets and variables → Actions → New repository secret) :
+- `PTERODACTYL_URL` : adresse du panel, sans `/` à la fin ;
+- `PTERODACTYL_API_KEY` : clé API client (panel → compte → API Credentials) ;
+- `PTERODACTYL_SERVER_ID` : les 8 caractères après `/server/` dans l'URL du serveur.
