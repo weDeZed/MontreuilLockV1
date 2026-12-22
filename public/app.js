@@ -88,8 +88,18 @@
       row.querySelector('[data-team-label]').textContent = own ? 'But accordé à' : 'Équipe';
       row.querySelector('[data-scorer-label]').textContent = WHO[mode][0] + (own ? ' (équipe ' + whoTeam + ')' : '');
       var sc = row.querySelector('[name=g_scorer]');
-      fillSelect(sc, WHO[mode][1], players.filter(function (p) { return p.team === whoTeam; }), sc.value);
+      fillSelect(sc, WHO[mode][1], players.filter(function (p) { return p.team === whoTeam || (isSwitched(p) && p.team !== whoTeam); }), sc.value);
     };
+    // « A changé d'équipe » : le joueur est proposé dans les deux équipes, avec la mention « (A → B) ».
+    var isSwitched = function (p) {
+      var box = sheet.querySelector('[data-switch="' + p.id + '"]');
+      return box ? box.checked : p.switched;
+    };
+    players.forEach(function (p) { p.base = p.name; });
+    var relabel = function () {
+      players.forEach(function (p) { p.name = p.base + (isSwitched(p) ? ' (' + p.team + ' → ' + other(p.team) + ')' : ''); });
+    };
+    relabel();
     var refresh = function () {
       ['A', 'B'].forEach(function (k) {
         var n = 0;
@@ -127,6 +137,7 @@
     });
     sheet.addEventListener('change', function (e) {
       if (e.target.name === 'g_scorer') syncRow(e.target.closest('[data-goal]'));
+      if (e.target.dataset && e.target.dataset.switch) { relabel(); sheet.querySelectorAll('#goalRows [data-goal]').forEach(syncRow); }
       refresh();
     });
     refresh();

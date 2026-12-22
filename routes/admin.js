@@ -242,7 +242,7 @@ router.post('/matchs/:id/ajouter', loadMatch, (req, res) => {
       const existing = get('SELECT id, team FROM registrations WHERE match_id = ? AND user_id = ?', m.id, u.id);
       if (existing && team && !existing.team) {
         // Joueur déjà inscrit (liste d'attente) appelé en remplaçant.
-        run('UPDATE registrations SET team = ?, replacement = 1, present = 1 WHERE id = ?', team, existing.id);
+        run('UPDATE registrations SET team = ?, team_end = NULL, replacement = 1, present = 1 WHERE id = ?', team, existing.id);
       } else {
         run('INSERT OR IGNORE INTO registrations(match_id, user_id, registered_at, priority, replacement, team) VALUES(?,?,?,?,?,?)',
           m.id, u.id, Date.now(), priority, replacement, team);
@@ -271,14 +271,14 @@ function randomTeams(req, regs) {
   const half = Math.ceil(shuffled.length / 2);
   const groups = { A: shuffled.slice(0, half), B: shuffled.slice(half) };
   tx(() => {
-    run('UPDATE registrations SET team = NULL, slot = NULL, gk_order = NULL WHERE match_id = ?', m.id);
+    run('UPDATE registrations SET team = NULL, team_end = NULL, slot = NULL, gk_order = NULL WHERE match_id = ?', m.id);
     for (const k of ['A', 'B']) {
       const f = k === 'A' ? m.formation_a : m.formation_b;
       const slots = core.autoSlots(groups[k], f);
       const coords = core.formationSlots(f); // en mode libre : positions de départ d'un 4-4-2
       groups[k].forEach((r) => {
         const s = slots.has(r.id) ? slots.get(r.id) : null;
-        run('UPDATE registrations SET team = ?, slot = ?, pos_x = ?, pos_y = ? WHERE id = ?', k, s, s === null ? null : coords[s].x, s === null ? null : coords[s].y, r.id);
+        run('UPDATE registrations SET team = ?, team_end = NULL, slot = ?, pos_x = ?, pos_y = ? WHERE id = ?', k, s, s === null ? null : coords[s].x, s === null ? null : coords[s].y, r.id);
       });
     }
     req.log(`Répartition aléatoire des équipes (${groups.A.length} contre ${groups.B.length})`);
@@ -354,7 +354,7 @@ router.post('/matchs/:id/compo', loadMatch, (req, res) => {
     for (const [id, st] of next) {
       const cur = editable.get(id);
       const x = st.slot === null ? null : st.x, y = st.slot === null ? null : st.y;
-      if ((cur.team || null) !== st.team) run('UPDATE registrations SET team = ?, slot = ?, pos_x = ?, pos_y = ?, gk_order = NULL WHERE id = ?', st.team, st.slot, x, y, id);
+      if ((cur.team || null) !== st.team) run('UPDATE registrations SET team = ?, team_end = NULL, slot = ?, pos_x = ?, pos_y = ?, gk_order = NULL WHERE id = ?', st.team, st.slot, x, y, id);
       else run('UPDATE registrations SET slot = ?, pos_x = ?, pos_y = ? WHERE id = ?', st.slot, x, y, id);
     }
     if (action === 'publish') run('UPDATE matches SET teams_published = 1 WHERE id = ?', m.id);
@@ -386,7 +386,7 @@ router.post('/matchs/:id/equipes', loadMatch, (req, res) => {
       const t = req.body[`team_${id}`];
       const cur = regs.all.find((r) => r.id === id);
       const next = t === 'A' || t === 'B' ? t : null;
-      if (cur.team !== next) run('UPDATE registrations SET team = ?, slot = NULL, gk_order = NULL WHERE id = ?', next, id);
+      if (cur.team !== next) run('UPDATE registrations SET team = ?, team_end = NULL, slot = NULL, gk_order = NULL WHERE id = ?', next, id);
     }
     if (action === 'publish') run('UPDATE matches SET teams_published = 1 WHERE id = ?', m.id);
   });
@@ -441,6 +441,11 @@ router.post('/matchs/:id/feuille', loadMatch, (req, res) => {
   const presence = {};
   for (const r of t.all) presence[r.id] = req.body[`present_${r.id}`] === '1';
   const byId = Object.fromEntries(t.all.map((r) => [r.id, r]));
+  // Changement d'équipe en cours de match : le joueur finit dans l'autre équipe (team_end), il peut marquer
+  // et passer pour ses deux équipes, et sa victoire suit l'équipe de fin de match.
+  const switched = {};
+  for (const r of t.all) switched[r.id] = req.body[`switch_${r.id}`] === '1';
+  const playsFor = (r, k) => r.team === k || (switched[r.id] && r.team !== k);
 
   // Buts et passes décisives saisis un par un, chacun sur sa ligne (g_mode) :
   // « but » : équipe créditée = équipe du buteur ; « csc » : l'auteur est de l'équipe adverse de l'équipe créditée ;
@@ -457,8 +462,8 @@ router.post('/matchs/:id/feuille', loadMatch, (req, res) => {
     if (team !== 'A' && team !== 'B') return backTo(res, req.back + '#feuille', `${n} : choisis l’équipe.`, true);
     const who = byId[parseInt(gScorer[i], 10)];
     if (!who) return backTo(res, req.back + '#feuille', `${n} : choisis ${pass ? 'le passeur' : own ? 'l’auteur du CSC' : 'le buteur'}.`, true);
-    if (own && who.team !== other(team)) return backTo(res, req.back + '#feuille', `${n} : l’auteur d’un CSC doit être de l’équipe ${other(team)} (le but est accordé à l’équipe ${team}).`, true);
-    if (!own && who.team !== team) return backTo(res, req.back + '#feuille', `${n} : ${who.pseudo} n’est pas dans l’équipe ${team}.`, true);
+    if (own && !playsFor(who, other(team))) return backTo(res, req.back + '#feuille', `${n} : l’auteur d’un CSC doit être de l’équipe ${other(team)} (le but est accordé à l’équipe ${team}).`, true);
+    if (!own && !playsFor(who, team)) return backTo(res, req.back + '#feuille', `${n} : ${who.pseudo} n’est pas dans l’équipe ${team}${switched[who.id] ? '' : ' (s’il a changé d’équipe pendant le match, coche « ⇄ finit en ' + other(who.team) + ' » à côté de son nom)'}.`, true);
     if (!presence[who.id]) return backTo(res, req.back + '#feuille', `${n} : ${who.pseudo} est décoché « présent ».`, true);
     let minute = null;
     if (String(gMinute[i] || '').trim()) {
@@ -491,12 +496,14 @@ router.post('/matchs/:id/feuille', loadMatch, (req, res) => {
       const goalsN = goals.filter((g) => !g.own && g.scorer === r.id).length;
       const assistsN = passes.filter((p) => p.reg === r.id).length;
       const ownN = goals.filter((g) => g.own && g.scorer === r.id).length;
-      run('UPDATE registrations SET present = ?, goals = ?, assists = ?, own_goals = ? WHERE id = ?', presence[r.id] ? 1 : 0, goalsN, assistsN, ownN, r.id);
+      run('UPDATE registrations SET present = ?, goals = ?, assists = ?, own_goals = ?, team_end = ? WHERE id = ?',
+        presence[r.id] ? 1 : 0, goalsN, assistsN, ownN, switched[r.id] ? other(r.team) : null, r.id);
       if (!r.user_id) continue;
       if (!presence[r.id]) core.addIncident(m.id, r.user_id, 'absence', req.user.id);
       else core.removeIncident(m.id, r.user_id, 'absence', req.user.id);
     }
-    req.log(`Feuille de match ${core.isPlayed(m) ? 'modifiée' : 'saisie'} : A ${sa} – ${sb} B (${presentA} contre ${presentB}${counted ? '' : ', non comptabilisé'})`);
+    const moved = t.all.filter((r) => switched[r.id]).map((r) => `${r.pseudo} (${r.team} → ${other(r.team)})`);
+    req.log(`Feuille de match ${core.isPlayed(m) ? 'modifiée' : 'saisie'} : A ${sa} – ${sb} B (${presentA} contre ${presentB}${counted ? '' : ', non comptabilisé'})${moved.length ? ', changement d’équipe : ' + moved.join(', ') : ''}`);
   });
 
   let msg = `Feuille enregistrée : A ${sa} – ${sb} B.${passWarn}`;
@@ -660,6 +667,29 @@ router.post('/membres/nouveau', (req, res) => {
     audit(req.user.id, null, `Compte créé pour ${pseudo} (${email})${addToSeason ? ', inscrit à la saison ' + season.name : ''}`);
   });
   res.redirect(`/orga/membres?lien=${enc(`${res.locals.baseUrl}/reinitialiser/${token}`)}&pour=${enc(pseudo)}&nouveau=1`);
+});
+
+// Modifier le pseudo, le nom ou l'e-mail d'un membre (y compris le sien). Les stats, badges et votes sont liés
+// au compte (user_id), pas au pseudo : un renommage ne perd rien, la fiche joueur suit sous sa nouvelle adresse.
+router.post('/membres/:id/modifier', loadUserParam, (req, res) => {
+  const u = req.target;
+  const back = `/orga/membres?q=${enc(String(req.body.q || ''))}#membre-${u.id}`;
+  const pseudo = String(req.body.pseudo || '').trim().replace(/\s+/g, ' ');
+  const name = String(req.body.name || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!PSEUDO_RE.test(pseudo)) return backTo(res, back, 'Le pseudo doit faire 2 à 24 caractères (lettres, chiffres, espace, _ . -).', true);
+  if (name.length < 2 || name.length > 60) return backTo(res, back, 'Le nom doit faire 2 à 60 caractères.', true);
+  if (!EMAIL_RE.test(email)) return backTo(res, back, 'Adresse e-mail invalide.', true);
+  if (get('SELECT 1 FROM users WHERE pseudo_key = ? AND id <> ?', pseudoKey(pseudo), u.id)) return backTo(res, back, `Le pseudo « ${pseudo} » est déjà pris.`, true);
+  if (get('SELECT 1 FROM users WHERE email = ? AND id <> ?', email, u.id)) return backTo(res, back, 'Un autre compte utilise déjà cet e-mail.', true);
+  const changes = [];
+  if (pseudo !== u.pseudo) changes.push(`pseudo « ${u.pseudo} » → « ${pseudo} »`);
+  if (name !== u.name) changes.push(`nom « ${u.name} » → « ${name} »`);
+  if (email !== u.email) changes.push(`e-mail ${u.email} → ${email}`);
+  if (!changes.length) return backTo(res, back, 'Aucun changement.');
+  run('UPDATE users SET pseudo = ?, pseudo_key = ?, name = ?, email = ? WHERE id = ?', pseudo, pseudoKey(pseudo), name, email, u.id);
+  audit(req.user.id, null, `Compte de ${u.pseudo} modifié : ${changes.join(', ')}`);
+  backTo(res, `/orga/membres?q=${enc(pseudo)}#membre-${u.id}`, `Compte de ${pseudo} mis à jour.`);
 });
 
 router.post('/membres/:id/role', loadUserParam, (req, res) => {

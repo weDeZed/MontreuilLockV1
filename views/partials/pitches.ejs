@@ -14,7 +14,7 @@
          spots.forEach((s) => { const r = t[k].find((x) => x.slot === s.slot); %>
         <div class="slot<%= r ? ' filled' : '' %>" style="left:<%= s.x %>%;top:<%= s.y %>%">
           <% if (r) { %>
-            <<%= r.user_id ? 'a' : 'span' %> class="token t<%= k %><%= r.user_id ? '' : ' guest' %><%= isPlayedMatch && !r.present ? ' absent' : '' %><%= me && me === r.user_id ? ' sel' : '' %>"<% if (r.user_id) { %> href="/joueur/<%= encodeURIComponent(r.pseudo) %>"<% } %> title="<%= r.pseudo %><%= r.user_id ? '' : ' (invité)' %>">
+            <<%= r.user_id ? 'a' : 'span' %> class="token t<%= k %><%= r.user_id ? '' : ' guest' %><%= isPlayedMatch && !r.present ? ' absent' : '' %><%= me && me === r.user_id ? ' sel' : '' %>"<% if (r.user_id) { %> href="/joueur/<%= encodeURIComponent(r.pseudo) %>"<% } %> title="<%= r.pseudo %><%= r.user_id ? '' : ' (invité)' %><%= r.team_end ? ' · a changé d’équipe, finit en ' + r.team_end : '' %>">
               <span class="token-dot"><%= ini(r.pseudo) %></span><span class="token-name"><%= r.pseudo %></span>
             </<%= r.user_id ? 'a' : 'span' %>>
           <% } else { %><span class="slot-empty"><%= s.type %></span><% } %>
@@ -22,6 +22,7 @@
       <% }) %>
     </div>
     <% if (bench.length) { %><p class="hint" style="margin:8px 0 0">Remplaçants : <%= bench.map((r) => r.pseudo + (r.user_id ? '' : ' (invité)') + (isPlayedMatch && !r.present ? ' (absent)' : '')).join(', ') %></p><% } %>
+    <% const moved = t[k].filter((r) => r.team_end); if (moved.length) { %><p class="hint" style="margin:4px 0 0">Changement d’équipe en cours de match : <%- moved.map((r) => fmt.esc(r.pseudo) + ' <span class="switch-tag">⇄ finit en ' + r.team_end + '</span>').join(', ') %></p><% } %>
     <% if (t.gk[k].length) { %><p class="hint" style="margin:4px 0 0">Gardiens : <%= t.gk[k].map((r, i) => (i + 1) + '. ' + r.pseudo + (r.user_id ? '' : ' (invité)')).join(', ') %></p><% } %>
   </div>
   <% }) %>

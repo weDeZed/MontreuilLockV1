@@ -1,6 +1,7 @@
 <%#
   Une ligne de la feuille de match : un but, une passe décisive ou un CSC.
   Attend : t (core.teams), g = { mode: 'but' | 'passe' | 'csc', team, who, minute }.
+  Les joueurs qui ont changé d'équipe (team_end) sont proposés dans les deux équipes.
   Le script de la feuille (public/app.js) reconstruit la liste des joueurs quand on change de type ou d'équipe ;
   le rendu serveur donne déjà la bonne liste pour l'état enregistré.
 %>
@@ -9,7 +10,9 @@
    const own = mode === 'csc';
    const team = g.team || 'A';
    const whoTeam = own ? other(team) : team;
-   const label = (r) => r.pseudo + (r.is_guest ? ' (invité)' : '');
+   // Un joueur qui a changé d'équipe (team_end) peut marquer ou passer pour ses deux équipes.
+   const label = (r) => r.pseudo + (r.is_guest ? ' (invité)' : '') + (r.team_end ? ' (' + r.team + ' → ' + r.team_end + ')' : '');
+   const choices = t.all.filter((r) => r.team === whoTeam || (r.team_end && r.team !== whoTeam));
    const whoLabel = { but: 'Buteur', passe: 'Passeur', csc: 'Auteur du CSC (équipe ' + whoTeam + ')' }[mode];
    const whoFirst = { but: 'Choisir le buteur…', passe: 'Choisir le passeur…', csc: 'Choisir l’auteur…' }[mode]; %>
 <div class="goal-row<%= own ? ' is-csc' : '' %><%= mode === 'passe' ? ' is-pass' : '' %>" data-goal>
@@ -33,7 +36,7 @@
     <label class="gr-field"><span class="gr-lbl" data-scorer-label><%= whoLabel %></span>
       <select name="g_scorer" required>
         <option value=""><%= whoFirst %></option>
-        <% t[whoTeam].forEach((r) => { %><option value="<%= r.id %>" <%= String(g.who) === String(r.id) ? 'selected' : '' %>><%= label(r) %></option><% }) %>
+        <% choices.forEach((r) => { %><option value="<%= r.id %>" <%= String(g.who) === String(r.id) ? 'selected' : '' %>><%= label(r) %></option><% }) %>
       </select>
     </label>
     <label class="gr-field gr-min"><span class="gr-lbl">Minute</span>

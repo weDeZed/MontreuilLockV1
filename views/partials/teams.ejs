@@ -6,7 +6,7 @@
     <h3><span>Équipe <%= k %></span><small><%= t[k].filter((r) => r.present).length %></small></h3>
     <ul>
       <% t[k].forEach((r) => { %>
-        <li class="<%= isPlayedMatch && !r.present ? 'absent' : '' %>"><%- fmt.plink(r) %><%= me && me === r.user_id ? ' (toi)' : '' %> <%- fmt.pos(r.positions) %><%= isPlayedMatch && !r.present ? ' · absent' : '' %><%= r.replacement ? ' · remplaçant' : '' %></li>
+        <li class="<%= isPlayedMatch && !r.present ? 'absent' : '' %>"><%- fmt.plink(r) %><%= me && me === r.user_id ? ' (toi)' : '' %> <%- fmt.pos(r.positions) %><%= isPlayedMatch && !r.present ? ' · absent' : '' %><%= r.replacement ? ' · remplaçant' : '' %><% if (r.team_end) { %> <span class="switch-tag" title="A changé d’équipe pendant le match : finit dans l’équipe <%= r.team_end %>">⇄ finit en <%= r.team_end %></span><% } %></li>
       <% }) %>
       <% if (!t[k].length) { %><li class="muted">—</li><% } %>
     </ul>

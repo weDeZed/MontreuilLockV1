@@ -226,6 +226,10 @@ if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'as
   db.exec('COMMIT');
 }
 db.exec('CREATE INDEX IF NOT EXISTS idx_assists_match ON assists(match_id)');
+// Changement d'équipe en cours de match (rééquilibrage) : team = équipe de départ (composition, format 11 contre 11),
+// team_end = équipe de fin de match si le joueur a changé de camp (NULL sinon). La victoire suit l'équipe de fin ;
+// chaque but et chaque passe garde l'équipe pour laquelle il a compté.
+addColumn('registrations', 'team_end', 'TEXT');
 
 // Les matchs joués avant la v2 comptent (pas de notion de présence à l'époque).
 db.exec('UPDATE matches SET counted = 1 WHERE counted IS NULL AND score_a IS NOT NULL AND score_b IS NOT NULL');

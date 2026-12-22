@@ -557,3 +557,12 @@ tr.cut td { border-bottom: 1px solid rgba(255, 255, 255, .25); }
   .gr-fields > .gr-field:first-child { grid-column: 1 / -1; }
 }
 .season-pick { display: flex; align-items: center; gap: var(--s-4); flex-wrap: wrap; } .season-pick select { width: auto; min-width: 220px; }
+
+/* Feuille de match : « A changé d'équipe » sous le nom du joueur */
+.pres-item { display: flex; flex-direction: column; padding: 2px 0 6px; }
+.pres-item .pres { padding-bottom: 2px; }
+.pres-switch { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 0 30px; font-size: .78rem; color: var(--muted); cursor: pointer; }
+.pres-switch input { width: 14px; height: 14px; }
+.pres-switch:has(input:checked) { color: var(--accent); font-weight: 600; }
+.switch-tag { display: inline-block; margin-left: 4px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; font-size: .72rem; color: var(--muted); white-space: nowrap; }
+.member-edit { margin-top: 10px; }

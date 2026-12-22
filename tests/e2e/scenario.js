@@ -41,7 +41,7 @@ class Client {
 function sheetPlayers(html) {
   const out = {};
   for (const k of ['A', 'B']) {
-    const block = new RegExp(`class="presence" data-team="${k}">([\\s\\S]*?)</div>`).exec(html)[1];
+    const block = new RegExp(`class="presence" data-team="${k}">([\\s\\S]*?)(?=<h3|<p class="hint")`).exec(html)[1];
     out[k] = [...block.matchAll(/name="present_(\d+)"[^>]*>\s*<span>([^<]+)<\/span>(<span class="guest-tag")?/g)].map((x) => ({ id: x[1], name: x[2].trim(), guest: !!x[3] }));
   }
   return out;
@@ -284,6 +284,27 @@ function sheetPlayers(html) {
   r = await anon.get('/joueur/' + ownGoalAuthor.name);
   ok(r.text.includes('Contre son camp : 1'), 'fiche joueur : compteur CSC informatif');
 
+  // Changement d'équipe en cours de match : un joueur de A passe en B, marque pour les deux équipes
+  const migrant = A[3];
+  r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], { g_mode: ['but'], g_team: ['B'], g_scorer: [migrant.id], g_minute: [''] }));
+  ok(r.loc.includes('err=') && dec(r.loc).includes('a changé d’équipe'), 'but pour l’autre équipe refusé sans « a changé d’équipe », avec l’indication');
+  r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], {
+    ['switch_' + migrant.id]: '1',
+    g_mode: ['but', 'but', 'passe', 'but'], g_team: ['A', 'A', 'A', 'B'], g_scorer: [migrant.id, migrant.id, migrant.id, migrant.id], g_minute: ['5', '20', '', '70'],
+  }));
+  ok(dec(r.loc).includes('A 2 – 1 B') && !dec(r.loc).includes('ne compte pas'), 'changement d’équipe : buts comptés pour ses deux équipes, format 11 contre 11 conservé');
+  r = await orga.get('/orga/matchs/' + matchId);
+  ok(new RegExp(`name="switch_${migrant.id}" value="1" data-switch="${migrant.id}" checked`).test(r.text) && r.text.includes(`${migrant.name} (A → B)`), 'feuille : case cochée et joueur proposé dans les deux équipes');
+  r = await anon.get('/m/' + slug);
+  ok(r.text.includes('⇄ finit en B'), 'compositions : changement d’équipe signalé');
+  r = await anon.get('/joueur/' + migrant.name);
+  ok(/<span class="pill-a"[^>]*>A<\/span> → <span class="pill-b">B<\/span>/.test(r.text) && r.text.includes('<span style="color:var(--red)">D</span>'), 'historique : A → B, et défaite puisque B a perdu');
+  // Retour à la feuille du scénario (sans changement d'équipe)
+  r = await orga.post(`/orga/matchs/${matchId}/feuille`, sheet([absent.id], goals));
+  ok(dec(r.loc).includes(expScore), 'feuille rétablie sans changement d’équipe');
+  r = await orga.get('/orga/matchs/' + matchId);
+  ok(!new RegExp(`name="switch_${migrant.id}"[^>]*checked`).test(r.text), 'case « a changé d’équipe » décochée après la remise à jour');
+
   // Vote MVP
   r = await orga.get('/orga/matchs/' + matchId);
   const voteIds = [...r.text.matchAll(/name="mvp" value="(\d+)"/g)].map((x) => x[1]);
@@ -441,6 +462,30 @@ function sheetPlayers(html) {
   ok(r.status === 302 && !r.loc.includes('connexion'), 'le joueur se connecte après avoir choisi son mot de passe');
   r = await anon.post('/orga/membres/nouveau', { pseudo: 'Intrus' });
   ok(r.status !== 302 || !dec(r.loc).includes('Compte créé'), 'un non-organisateur ne peut pas créer de compte');
+
+  // Modification du pseudo, du nom et de l'e-mail par un organisateur (d'un autre membre et le sien)
+  r = await orga.get('/orga/membres?q=come');
+  const comeId = /<li id="membre-(\d+)">[\s\S]{0,800}>Côme Neuf<\/a>/.exec(r.text)[1];
+  ok(r.text.includes(`action="/orga/membres/${comeId}/modifier"`), 'membres : formulaire de modification du compte');
+  r = await orga.post(`/orga/membres/${comeId}/modifier`, { pseudo: 'Orga', name: 'Côme', email: 'come.neuf.matchday@gmail.fr' });
+  ok(dec(r.loc).includes('déjà pris'), 'renommage refusé si le pseudo appartient à un autre membre');
+  r = await orga.post(`/orga/membres/${comeId}/modifier`, { pseudo: 'Côme', name: 'Côme', email: 'orga@test.fr' });
+  ok(dec(r.loc).includes('déjà cet e-mail'), 'changement d’e-mail refusé s’il est déjà utilisé');
+  r = await orga.post(`/orga/membres/${comeId}/modifier`, { pseudo: 'Côme Le Grand', name: 'Côme Dupont', email: 'come@test.fr' });
+  ok(dec(r.loc).includes('Compte de Côme Le Grand mis à jour'), 'pseudo, nom et e-mail modifiés par l’orga');
+  r = await anon.get('/joueur/' + encodeURIComponent('Côme Le Grand'));
+  ok(r.status === 200 && r.text.includes('Côme Le Grand'), 'la fiche joueur suit le nouveau pseudo');
+  r = await new Client('relog2').post('/connexion', { email: 'côme le grand', password: 'nouveaumdp1' });
+  ok(r.status === 302 && !r.loc.includes('connexion'), 'le joueur se connecte avec son nouveau pseudo');
+  r = await orga.get('/orga/membres?q=orga');
+  const orgaId = /<li id="membre-(\d+)">[\s\S]{0,800}>Orga<\/a>/.exec(r.text)[1];
+  r = await orga.post(`/orga/membres/${orgaId}/modifier`, { pseudo: 'ORGA', name: 'Orga Un', email: 'orga@test.fr' });
+  ok(dec(r.loc).includes('mis à jour'), 'l’orga peut changer son propre pseudo (même en changeant juste la casse)');
+  await orga.post(`/orga/membres/${orgaId}/modifier`, { pseudo: 'Orga', name: 'Orga Un', email: 'orga@test.fr' });
+  r = await orga.get('/orga/journal');
+  ok(r.text.includes('pseudo « Côme Neuf » → « Côme Le Grand »'), 'renommage inscrit au journal');
+  r = await anon.post(`/orga/membres/${comeId}/modifier`, { pseudo: 'Pirate', name: 'Pirate', email: 'p@test.fr' });
+  ok(r.status !== 302 || !dec(r.loc).includes('mis à jour'), 'un non-organisateur ne peut pas modifier un compte');
 
   // Journal et réglages
   r = await orga.get('/orga/journal');
