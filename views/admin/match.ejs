@@ -238,10 +238,15 @@
       <h3 class="t<%= k %>" style="margin-top:16px">Équipe <%= k %> · présents</h3>
       <div class="presence" data-team="<%= k %>">
         <% t[k].forEach((r) => { %>
-          <label class="pres"><input type="checkbox" name="present_<%= r.id %>" value="1" <%= r.present ? 'checked' : '' %>> <span><%= r.pseudo %></span><%- r.is_guest ? fmt.GUEST_TAG : '' %></label>
+          <div class="pres-item">
+            <label class="pres"><input type="checkbox" name="present_<%= r.id %>" value="1" <%= r.present ? 'checked' : '' %>> <span><%= r.pseudo %></span><%- r.is_guest ? fmt.GUEST_TAG : '' %></label>
+            <label class="pres-switch" title="A joué pour les deux équipes : il finit le match dans l’équipe <%= k === 'A' ? 'B' : 'A' %>"><input type="checkbox" name="switch_<%= r.id %>" value="1" data-switch="<%= r.id %>" <%= r.team_end ? 'checked' : '' %> aria-label="<%= r.pseudo %> a changé d’équipe et finit en <%= k === 'A' ? 'B' : 'A' %>"> ⇄ finit en <%= k === 'A' ? 'B' : 'A' %></label>
+          </div>
         <% }) %>
       </div>
     <% }) %>
+
+    <p class="hint">« ⇄ finit en … » : à cocher pour un joueur passé dans l’autre équipe en cours de match (rééquilibrage). Il peut alors marquer et faire des passes pour ses deux équipes, et la victoire lui compte avec l’équipe où il finit le match. Le format <%= core.TEAM_SIZE %> contre <%= core.TEAM_SIZE %> se compte sur les équipes de départ.</p>
 
     <h3 style="margin-top:20px">Buts et passes décisives</h3>
     <p class="hint" style="margin-top:0">Une ligne par but et une ligne par passe décisive, dans l’ordre que tu veux : pas besoin de savoir qui a fait la passe à qui. Un CSC est accordé à l’équipe adverse de son auteur et ne compte ni comme but, ni en points.</p>
@@ -260,7 +265,7 @@
       <button type="button" class="btn ghost small" data-add-goal="passe">+ Ajouter une passe décisive</button>
     </div>
     <template id="goalTpl"><%- include('goal-row', { t, g: { mode: 'but', team: 'A', who: '', minute: '' } }) %></template>
-    <script type="application/json" id="sheetPlayers"><%- fmt.jsonScript(t.all.map((r) => ({ id: r.id, name: r.pseudo + (r.is_guest ? ' (invité)' : ''), team: r.team }))) %></script>
+    <script type="application/json" id="sheetPlayers"><%- fmt.jsonScript(t.all.map((r) => ({ id: r.id, name: r.pseudo + (r.is_guest ? ' (invité)' : ''), team: r.team, switched: !!r.team_end }))) %></script>
 
     <button class="btn lime block" style="margin-top:16px"><%= played ? 'Mettre à jour la feuille' : 'Enregistrer la feuille de match' %></button>
     <p class="hint">Le score se calcule à partir des buts saisis. Les points de victoire sont attribués automatiquement. Seul un match à <%= core.TEAM_SIZE %> contre <%= core.TEAM_SIZE %> (joueurs présents) compte pour les stats. Un retenu décoché est compté absent non prévenu (priorité réduite).</p>

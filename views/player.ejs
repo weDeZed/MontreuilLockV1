@@ -98,7 +98,7 @@
         <% history.forEach((m) => { %>
         <tr class="<%= m.countsForStats ? '' : 'nc' %>">
           <td class="l"><a href="/m/<%= m.slug %>"><%= fmt.dateShort(m.date) %></a></td>
-          <td class="l"><span class="pill-<%= m.team.toLowerCase() %>"><%= m.team %></span></td>
+          <td class="l"><% if (m.team_end) { %><span class="pill-<%= m.team_start.toLowerCase() %>" title="A changé d’équipe pendant le match"><%= m.team_start %></span> → <% } %><span class="pill-<%= m.team.toLowerCase() %>"><%= m.team %></span></td>
           <td><%= m.score_a !== null ? m.score_a + '–' + m.score_b : '—' %></td>
           <td><%- !m.present && m.score_a !== null ? '<span class="muted">abs.</span>' : m.result === 'V' ? '<b style="color:var(--ok)">V</b>' : m.result === 'D' ? '<span style="color:var(--red)">D</span>' : m.result === 'N' ? 'N' : '—' %></td>
           <td><%= m.goals || '' %></td><td><%= m.assists || '' %></td>

@@ -48,7 +48,7 @@
   <% if (filtre === 'hors-saison' && !members.length) { %><p class="empty">Tous les comptes actifs sont inscrits à la saison.</p><% } %>
   <ul class="list-matches">
     <% members.forEach((u) => { %>
-      <li>
+      <li id="membre-<%= u.id %>">
         <div>
           <% if (bulk) { %><input type="checkbox" name="user_ids" value="<%= u.id %>" form="bulk" class="bulk-check" aria-label="Sélectionner <%= u.pseudo %>" style="width:20px;height:20px;vertical-align:middle;margin-right:6px"><% } %>
           <a class="title" href="/joueur/<%= encodeURIComponent(u.pseudo) %>"><%= u.pseudo %></a> <%- fmt.pos(u.positions) %>
@@ -76,6 +76,19 @@
             <form method="post" action="/orga/membres/<%= u.id %>/actif" class="inline" data-confirm="<%= u.active ? 'Désactiver le compte de ' + u.pseudo + ' ? Ses statistiques passées sont conservées, ses inscriptions à venir sont retirées.' : 'Réactiver le compte de ' + u.pseudo + ' ?' %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn <%= u.active ? 'ghost' : '' %> small" <%= u.active ? 'style=color:var(--red)' : '' %>><%= u.active ? 'Désactiver' : 'Réactiver' %></button></form>
           <% } %>
         </div>
+        <details class="member-edit">
+          <summary>Modifier le pseudo, le nom ou l’e-mail</summary>
+          <form method="post" action="/orga/membres/<%= u.id %>/modifier" style="margin-top:10px">
+            <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="q" value="<%= q %>">
+            <div class="row2">
+              <div class="field"><label for="ed-pseudo-<%= u.id %>">Pseudo</label><input id="ed-pseudo-<%= u.id %>" name="pseudo" type="text" required minlength="2" maxlength="24" autocomplete="off" value="<%= u.pseudo %>"></div>
+              <div class="field"><label for="ed-name-<%= u.id %>">Nom</label><input id="ed-name-<%= u.id %>" name="name" type="text" required minlength="2" maxlength="60" autocomplete="off" value="<%= u.name %>"></div>
+            </div>
+            <div class="field"><label for="ed-email-<%= u.id %>">E-mail</label><input id="ed-email-<%= u.id %>" name="email" type="email" required autocomplete="off" value="<%= u.email %>"></div>
+            <button class="btn small">Enregistrer</button>
+            <p class="hint">Les stats, badges et votes restent attachés au compte. Le joueur se connecte ensuite avec son nouveau pseudo ou son nouvel e-mail.</p>
+          </form>
+        </details>
       </li>
     <% }) %>
   </ul>

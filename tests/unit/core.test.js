@@ -72,3 +72,29 @@ test('classement : victoire, buts, passes et MVP ; seuls les matchs comptabilis�
   assert.equal(row(absent).points, 0);
   assert.equal(row(absent).played, 0);
 });
+
+test('changement d’équipe en cours de match : la victoire suit l’équipe de fin, les buts restent au joueur', () => {
+  const season = h.createSeason('Changement');
+  const migrant = h.createUser('Migrant');
+  const reste = h.createUser('Reste');
+  [migrant, reste].forEach((u) => h.addMember(season, u));
+  // Départ en A, fin en B ; B gagne 3–2. Le migrant a marqué 2 buts (A) et 1 but (B), et fait 1 passe.
+  const match = h.createMatch(season, { score_a: 2, score_b: 3, counted: 1 });
+  const reg = 'INSERT INTO registrations(match_id, user_id, registered_at, team, team_end, present, goals, assists) VALUES(?,?,?,?,?,?,?,?)';
+  h.run(reg, match, migrant, Date.now(), 'A', 'B', 1, 3, 1);
+  h.run(reg, match, reste, Date.now(), 'A', null, 1, 0, 0);
+
+  const table = core.standings(season);
+  const row = (id) => table.find((r) => r.id === id);
+  assert.equal(row(migrant).wins, 1, 'victoire avec l’équipe de fin (B)');
+  assert.equal(row(migrant).goals, 3);
+  assert.equal(row(migrant).points, 1 + 3 * 2 + 1);
+  assert.equal(row(reste).wins, 0, 'le joueur resté en A perd');
+
+  const hist = core.playerHistory(migrant, season)[0];
+  assert.equal(hist.team, 'B');
+  assert.equal(hist.team_start, 'A');
+  assert.equal(hist.result, 'V');
+  // Face à face : resté en A contre le migrant fini en B → adversaires
+  assert.equal(core.headToHead(reste, migrant).against.played, 1);
+});

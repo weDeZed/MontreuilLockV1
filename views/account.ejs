@@ -75,7 +75,7 @@
     <h2>Profil</h2>
     <form method="post" action="/compte/profil">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <div class="field"><label>Pseudo</label><input type="text" value="<%= user.pseudo %>" disabled><div class="hint">Pour changer de pseudo, demande à un organisateur.</div></div>
+      <div class="field"><label>Pseudo</label><input type="text" value="<%= user.pseudo %>" disabled><div class="hint">Pour changer de pseudo, demande à un organisateur<% if (isOrga) { %> ou <a href="/orga/membres?q=<%= encodeURIComponent(user.pseudo) %>#membre-<%= user.id %>">modifie-le dans Organisation → Membres</a><% } %>.</div></div>
       <div class="field"><label for="name">Nom</label><input id="name" name="name" type="text" value="<%= user.name %>" required></div>
       <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" value="<%= user.email %>" required></div>
       <div class="field"><label>Postes préférés</label>

@@ -17,7 +17,7 @@
           <div class="gl-main">
             <div class="gl-name"><% if (e.scorer) { %><%- who(e.scorer, e.scorer_uid, e.scorer_guest) %><% } else { %><span class="muted">Auteur non renseigné</span><% } %><% if (e.own_goal) { %> <span class="og-pill">CSC</span><% } %></div>
             <% if (e.own_goal) { %>
-              <div class="gl-sub">Joueur de l’équipe <%= e.scorer_team || (k === 'A' ? 'B' : 'A') %></div>
+              <div class="gl-sub">Joueur de l’équipe <%= k === 'A' ? 'B' : 'A' %></div>
             <% } %>
           </div>
           <% if (e.minute) { %><span class="gl-min"><%= e.minute %>'</span><% } %>
